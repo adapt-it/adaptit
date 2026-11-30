@@ -1,3 +1,5 @@
+Run ./autogen.sh from bin/linux before configuring a clean checkout.
+
 To build a Unicode Release (non-static) version of Adapt It invoke configure with the following options:
 
   ./configure --with-gtk --enable-unicode --enable-shared --enable-gnomeprint
@@ -5,6 +7,26 @@ To build a Unicode Release (non-static) version of Adapt It invoke configure wit
 then invoke
 
   make
+
+The Linux build also provides an experimental console target, adaptit-cli.
+From the configured build directory (for example bin/linux/build_release):
+
+  make adaptit-cli
+  env -u DISPLAY -u WAYLAND_DISPLAY ./adaptit-cli --help
+
+`make check` runs CLI round trips and compares source exports byte for
+byte, including a fixture with adjacent and nested markers. The CLI reuses the desktop objects
+without starting the GUI or loading a desktop profile. It is not installed
+by `make install`.
+
+To import a structured USFM file and export its source text:
+
+  ./adaptit-cli convert --from usfm --to usfm --text source input.usfm output.usfm
+
+The CLI handles one structured document per process. It uses the built-in
+fallback marker table and punctuation defaults rather than loading a desktop
+project or `AI_USFM.xml`. Source output is UTF-8 with a BOM. This is a test
+path, not a headless replacement for desktop project import and export.
 
 For more information or questions contact:
 

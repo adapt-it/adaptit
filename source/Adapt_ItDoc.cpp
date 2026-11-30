@@ -50312,7 +50312,6 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 {
 	CAdapt_ItApp* pApp = &wxGetApp();
 	wxASSERT(pApp != NULL);
-	CLayout* pLayout = pApp->GetLayout(); // BEW 30Sep19 added
 	// BEW added another member boolean to CAdapt_ItDoc instance, to help with detached ] when ParseWord() parses
 	m_bClosingBracketIsNext = FALSE; // initialise, goes TRUE on when ParseWord() forces a new pSrcPhrase for
 									 // carrying the ] as m_key and m_srcPhrase, restore FALSE when the ] is done with
@@ -50487,7 +50486,7 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 	// whm 19Mar2024 renamed pLastSrcPhrase to pPrevSrcPhrase for better clarity.
 	CSourcePhrase* pPrevSrcPhrase = (CSourcePhrase*)NULL; // initially there isn't one
 	SPList::Node* pPrev_SPposition = NULL;
-	if (gpApp->m_pSourcePhrases->GetCount() > 0 && sequNumber >= 0)
+	if (sequNumber >= 0 && gpApp->m_pSourcePhrases->GetCount() > 0)
 	{
 		// The App is holding at least one source phrase instance within its m_pSourcePhrases
 		// list, and so now at the start of TokenizeText() we know that it is being called on 
@@ -54283,6 +54282,12 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 						// but in the case it was an unexpected end marker - deal with that
 						if (bIsAnEndMkr && !m_bWithinMkrAttributeSpan)
 						{
+							if (pApp->m_pLayout == NULL)
+							{
+								wxLogError(_("Unexpected USFM end marker: %s"), wholeEndMkr.c_str());
+								DeleteSingleSrcPhrase(pSrcPhrase, false);
+								return -1;
+							}
 							int previousLocation = pSrcPhrase->m_nSequNumber;
 							wxString strPrevKey = _T("unknown"); // whm 21Sep2023 changed to "unknown"
 							wxString strPrevAdaption = _T("unknown"); // whm 21Sep2023 changed to "unknown"
@@ -54293,6 +54298,7 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 							// it in the PileList. Control has gotten here because of an error in parsing,
 							// so it's that that needs to be fixed. Or the parsing code needs a fix.
 
+							CLayout* pLayout = pApp->GetLayout(); // BEW 30Sep19 added
 							pLayout->ClearPostWordDataPointers();
 
 							// BEW 27Sep22 add safe code if an errant endmarker is found
@@ -57868,6 +57874,7 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 				wxString navText = _("Filtered Info Carrier");
 				pDummyLastSrcPhrase->m_inform = navText;
 				// Create a linked CPile ptr instance, and append to Layout's m_pileList
+				CLayout* pLayout = pApp->GetLayout();
 				CPile* pPile = pLayout->CreatePile(pDummyLastSrcPhrase);
 				pLayout->GetPileList()->Append(pPile);
 				// Note: Associating with a valid pPile means that CPile's test using

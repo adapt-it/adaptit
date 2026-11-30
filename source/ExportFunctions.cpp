@@ -40,6 +40,8 @@
 #include <wx/docview.h>
 #include <wx/textfile.h>
 
+#include <cstring>
+
 // BEW removed 15Jun11 until we support OXES
 // BEW reinstated 19May12, for OXES v1 support
 //#include "Oxes.h"
@@ -1001,6 +1003,18 @@ wxString PrepareUniqueFilenameForExport(wxString exportFilename, bool bDoAlways,
 		return uniqueFilename;
 	}
 	return exportFilename;
+}
+
+// BEW 8Dec06: Source export uses UTF-8 regardless of the project's encoding.
+// BEW 11Jul14: Prepend U+FEFF before UTF-8 conversion to write a BOM.
+// WHM 29Nov07: Do not write the terminating NUL; it made exports look binary.
+bool WriteSourceText(wxFile& file, const wxString& source)
+{
+	const wxCharBuffer bytes = (wxString(static_cast<wxChar>(0xFEFF)) + source).utf8_str();
+	if (!bytes.data())
+		return false;
+	const size_t length = std::strlen(bytes.data());
+	return file.Write(bytes.data(), length) == length;
 }
 
 // Post-process reconstructed source text before writing USFM or rendering RTF.
@@ -2300,23 +2314,12 @@ void DoExportAsType(enum ExportType exportType)
 	{
 	case sourceTextExport:
 	{
-		// Bruce added 8Dec06 two following lines
-		wxFontEncoding saveSrcEncoding = gpApp->m_srcEncoding; // I don't want
-		// to mess with checking whether the enforced conversion is safe
-		// to leave in place or not, so I'll restore afterwards
-		gpApp->m_srcEncoding = wxFONTENCODING_UTF8; // BEW added 8Dec06 to
-		// force conversion to UTF-8 always when exporting, same as is now
-		// done for SFM export of the target text
-		// BEW 11Jul14, add the utf16 BOM, before the conversion to UTF8 is done
-		source = theBom + source;
-		// whm modification 29Nov07 Removed the FALSE parameter from ConvertAndWrite
-		// so that source text exports don't get written with a null char embedded as
-		// the last character of the file. The spurious null character was causing
-		// programs like WinMerge to consider "new source text.txt" files as binary
-		// files rather than plain text files. This (and else block below) are the
-		// only places where the FALSE parameter was used in the MFC code.
-		gpApp->ConvertAndWrite(gpApp->m_srcEncoding,&f,source); // ,FALSE);
-		gpApp->m_srcEncoding = saveSrcEncoding; // Bruce added 8Dec06
+		if (!WriteSourceText(f, source))
+		{
+			gpApp->m_bUserDlgOrMessageRequested = TRUE;
+			wxLogError(_("Unable to write the exported source text file: %s"), exportPath.c_str());
+			return;
+		}
 	}
 		break;
 	case glossesTextExport:
@@ -17968,7 +17971,7 @@ wxString GetUnfilteredInfoMinusMMarkersAndCrossRefs(CSourcePhrase* pSrcPhrase,
 // pList of source phrases. The new scheme of storing the m_follWsMkrsAndPuncts member 
 // makes it possible to reconstruct the source text a simpler process for each source 
 // phrase instance being rebuilt.
-int RebuildSourceText(wxString& source, SPList* pUseThisList)
+int RebuildSourceText(wxString& source, SPList* pUseThisList, bool showProgress)
 {
 #if defined(_DEBUG)
 	wxLog::EnableLogging(true); // this undoes the effect of wxLogNull in DoExportAsType()
@@ -17996,8 +17999,11 @@ int RebuildSourceText(wxString& source, SPList* pUseThisList)
 	//wxFileName fn(exportName);
 	msgDisplayed = progMsg.Format(progMsg, 1, nTotal);
 	CStatusBar* pStatusBar = NULL;
-	pStatusBar = (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
-	pStatusBar->StartProgress(_("Rebuilding Source Text"), msgDisplayed, nTotal);
+	if (showProgress)
+	{
+		pStatusBar = (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
+		pStatusBar->StartProgress(_("Rebuilding Source Text"), msgDisplayed, nTotal);
+	}
 	int counter = 0;
 
 	// BEW 5Apr23, (legacy commenting...) As we traverse the list of CSourcePhrase 
@@ -18135,7 +18141,7 @@ int RebuildSourceText(wxString& source, SPList* pUseThisList)
 #endif
 
 		counter++;
-		if (counter % 200 == 0)
+		if (pStatusBar && counter % 200 == 0)
 		{
 			msgDisplayed = progMsg.Format(progMsg, counter, nTotal);
 			pStatusBar->UpdateProgress(_("Rebuilding Source Text"), counter, msgDisplayed);
@@ -18637,7 +18643,8 @@ int RebuildSourceText(wxString& source, SPList* pUseThisList)
 	} // end of while (pos_pList != NULL) for scanning whole document's CSourcePhrase instances
 
 
-	pStatusBar->FinishProgress(_("Rebuilding Source Text"));
+	if (pStatusBar)
+		pStatusBar->FinishProgress(_("Rebuilding Source Text"));
 
 	// whm 27Feb2026 Don't automatically trim whitespace, EOLs from end of source buffer.
 	//source.Trim(); // trim the end
