@@ -1,0 +1,48 @@
+name: Headless document tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  headless-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential autoconf automake libtool gettext zip \
+            libwxgtk3.2-dev libcurl4-gnutls-dev uuid-dev
+
+      - name: Configure, build, and run headless tests
+        working-directory: bin/linux
+        shell: bash
+        env:
+          ADAPTIT_TEST_ARTIFACTS: ${{ runner.temp }}/adaptit-check
+        run: |
+          mkdir -p "$ADAPTIT_TEST_ARTIFACTS" build_release
+          {
+            ./autogen.sh
+            cd build_release
+            ../configure
+            make -j"$(nproc)" check
+          } 2>&1 | tee "$ADAPTIT_TEST_ARTIFACTS/build.log"
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: headless-test-diagnostics
+          path: ${{ runner.temp }}/adaptit-check
+          if-no-files-found: ignore

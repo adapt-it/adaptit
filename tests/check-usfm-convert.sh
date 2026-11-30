@@ -3,7 +3,16 @@ set -eu
 
 fixtures=$1
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+cleanup() {
+    status=$?
+    if [ "$status" -ne 0 ] && [ -n "${ADAPTIT_TEST_ARTIFACTS:-}" ]; then
+        mkdir -p "$ADAPTIT_TEST_ARTIFACTS/conversion" &&
+            cp -R "$tmp/." "$ADAPTIT_TEST_ARTIFACTS/conversion/" || true
+    fi
+    rm -rf "$tmp"
+    exit "$status"
+}
+trap cleanup EXIT
 unset DISPLAY WAYLAND_DISPLAY
 export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config"
 mkdir "$HOME" "$XDG_CONFIG_HOME"
@@ -11,10 +20,19 @@ mkdir "$HOME" "$XDG_CONFIG_HOME"
 convert() {
     ./adaptit-cli convert --from usfm --to usfm --text source "$@"
 }
+compare_export() {
+    if ! cmp "$1" "$2"; then
+        if [ -n "${ADAPTIT_TEST_ARTIFACTS:-}" ]; then
+            cp "$1" "$2.expected" || true
+            diff -u "$1" "$2" > "$2.diff" || true
+        fi
+        return 1
+    fi
+}
 check_conversion() {
     input=$1 expected=$2 name=$3
     convert "$input" "$tmp/$name.usfm"
-    cmp "$expected" "$tmp/$name.usfm"
+    compare_export "$expected" "$tmp/$name.usfm"
 
     # Reopen only the XML in a new process, without a sidecar or project.
     ./adaptit-cli convert --from usfm --to xml "$input" "$tmp/$name.xml"
@@ -22,7 +40,7 @@ check_conversion() {
     cp "$tmp/$name.xml" "$tmp/reopen-$name/document.xml"
     ./adaptit-cli convert --from xml --to usfm --text source \
         "$tmp/reopen-$name/document.xml" "$tmp/$name-reopened.usfm"
-    cmp "$expected" "$tmp/$name-reopened.usfm"
+    compare_export "$expected" "$tmp/$name-reopened.usfm"
 }
 for fixture in minimal marker-boundaries; do
     check_conversion "$fixtures/$fixture.usfm" "$fixtures/$fixture.expected.usfm" "$fixture"
