@@ -1,0 +1,2 @@
+# Preserve the exact bytes of source export expectations, including CRLF and BOM.
+*.expected.usfm -text whitespace=cr-at-eol

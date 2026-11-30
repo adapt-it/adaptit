@@ -64,6 +64,8 @@ wxString ExtractSpacelessPunctCharsFromString(wxString str, int SrcOrTgtIndex, w
 //	bool bIncludeNote,
 //	bool bDoCountForFreeTrans, bool bCountInTargetTextLine);
 void		DoExportAsType(enum ExportType exportType); // BEW removed bForceUTF8Conversion 21July12
+void		PrepareSourceTextForExport(wxString& source, bool bRTFOutput, bool bUnstructuredData);
+bool		WriteSourceText(wxFile& file, const wxString& source);
 void		DoExportInterlinearRTF();
 void		DoExportTextToRTF(enum ExportType exportType, wxString exportPath, 
 							  wxString exportName, wxString& Buffer);
@@ -97,7 +99,7 @@ wxString	PrepareUniqueFilenameForExport(wxString exportFilename, bool bDoAlways,
 int			ParseWordRTF(wxChar *pChar, wxString& precedePunct, wxString& followPunct,wxString& SpacelessSrcPunct);
 
 // below are supporting functions for the above main export functions:
-int		RebuildSourceText(wxString& srcText, SPList* pList = NULL); // 2nd param for rebuilding from any list
+int		RebuildSourceText(wxString& srcText, SPList* pList = NULL, bool showProgress = true); // 2nd param for rebuilding from any list
 //int			RebuildSourceText(wxString* psrcText, SPList* pList = NULL); // 2nd param for rebuilding from any list
 
 wxString	RebuildText_For_Collaboration(SPList* pList, enum ExportType exportType, bool bFilterCustomMarkers = TRUE);

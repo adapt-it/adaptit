@@ -957,7 +957,7 @@ bool ParseXML(wxString& path, const wxString& progressTitle, wxUint32 nProgMax,
 		bool (*pAtPCDATA)(CBString& tag,CBString& pcdata,CStack*& pStack))
 {
 	bool bReadAll = FALSE;
-	CStatusBar *pStatusBar = (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
+	CStatusBar *pStatusBar = progressTitle.IsEmpty() ? NULL : (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
 
 	// make a 40KB locked work buffer in dynamic heap for storing next 
 	// part of the stream which is due for parsing
@@ -967,7 +967,8 @@ bool ParseXML(wxString& path, const wxString& progressTitle, wxUint32 nProgMax,
 		// IDS_BUFFER_ALLOC_ERR
         // whm 15May2020 added below to supress phrasebox run-on due to handling of ENTER in CPhraseBox::OnKeyUp()
         gpApp->m_bUserDlgOrMessageRequested = TRUE;
-        wxMessageBox(_("Failed to allocate a buffer for parsing in the XML document's data"), _T(""), wxICON_EXCLAMATION | wxOK);
+        if (gpApp->GetTopWindow() != NULL)
+            wxMessageBox(_("Failed to allocate a buffer for parsing in the XML document's data"), _T(""), wxICON_EXCLAMATION | wxOK);
 		return FALSE;
 	}
 	memset(pBuff,0,BUFFSIZE); // assume no error
@@ -1027,7 +1028,6 @@ bool ParseXML(wxString& path, const wxString& progressTitle, wxUint32 nProgMax,
 		wxString progMsg = _("Reading File %s - part %d of %d");
 		//wxFileName fn(path);
 		// whm 25Aug11 added nProgMax
-		CStatusBar *pStatusBar = (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
 		if (!progressTitle.IsEmpty() && nCurrChunk < nProgMax)
 		{
 			msgDisplayed = progMsg.Format(progMsg, fn.GetFullName().c_str(), nCurrChunk, nTotal);
@@ -1097,7 +1097,10 @@ bool ParseXML(wxString& path, const wxString& progressTitle, wxUint32 nProgMax,
 		//errStr << _("\nIf you wish you can try opening some other document and continue working.");
         // whm 15May2020 added below to supress phrasebox run-on due to handling of ENTER in CPhraseBox::OnKeyUp()
         gpApp->m_bUserDlgOrMessageRequested = TRUE;
-        wxMessageBox(errStr, _T(""), wxICON_STOP);
+        if (gpApp->GetTopWindow() != NULL)
+            wxMessageBox(errStr, _T(""), wxICON_STOP);
+        else
+            wxLogError(wxT("%s"), errStr.c_str());
 		delete[] pBuff; // whm added 15Sep10 to prevent memory leak when xml file is not found
 		return FALSE;
 	}
@@ -1172,7 +1175,10 @@ bool ParseXML(wxString& path, const wxString& progressTitle, wxUint32 nProgMax,
 			errStr = errStr.Format(_("The XML file (%s) being loaded begins with a UTF-16 BOM (Byte Order Mark), so it is not UTF-8 data. Maybe you edited the file in a word processor and did not specify UTF-8 output. Please do that then try opening the document again."), path1.c_str());
             // whm 15May2020 added below to supress phrasebox run-on due to handling of ENTER in CPhraseBox::OnKeyUp()
             gpApp->m_bUserDlgOrMessageRequested = TRUE;
-            wxMessageBox(errStr,_T(""), wxICON_EXCLAMATION | wxOK);
+            if (gpApp->GetTopWindow() != NULL)
+                wxMessageBox(errStr,_T(""), wxICON_EXCLAMATION | wxOK);
+            else
+                wxLogError(wxT("%s"), errStr.c_str());
 			//close the stream before returning
 			file.Close();
 			delete[] pBuff;
@@ -1277,7 +1283,10 @@ r:		comp = strncmp(pPos,comment,4);
 			pElEnd = FindElemEnd(pPos,pEnd); // up to & including /> or >
 			CBString badElement;
 			MakeStrFromPtrs(pElStart,pElEnd,badElement);
-			ShowXMLErrorDialog(badElement,offset,bCallbackSucceeded);
+			if (gpApp->GetTopWindow() != NULL)
+				ShowXMLErrorDialog(badElement,offset,bCallbackSucceeded);
+			else
+				wxLogError(_("Could not read an XML document element."));
 
 			// close the stream before returning
 			file.Close();

@@ -1272,38 +1272,7 @@ bool CAdapt_ItDoc::OnNewDocument()
 			SetFilename(pApp->m_curOutputPath, TRUE);// TRUE notify all views
 			Modify(FALSE);
 
-			// BEW added 26Aug10. In case we are loading a marked up file we earlier
-			// exported, our custom markers in the exported output would have been changed
-			// to \z-prefixed forms, \zfree, \zfree*, \znote, etc. Here we must convert
-			// back to our internal marker forms, which lack the 'z'. (The z was to support
-			// Paratext import of data containing 3rd party markers unknown to
-			// Paratext/USFM.)
-			ChangeParatextPrivatesToCustomMarkers(*pApp->m_pBuffer);
-
-			// remove any optional hyphens in the source text for use by Ventura Publisher
-			 // (skips over any <-> sequences, and gives new m_pBuffer contents & new
-			 // m_nInputFileLength value)
-			RemoveVenturaOptionalHyphens(pApp->m_pBuffer);
-
-			// whm wx version: moved the following OverwriteUSFMFixedSpaces and
-			// OverwriteUSFMDiscretionaryLineBreaks calls here from within TokenizeText if
-			// user requires, change USFM fixed spaces (marked by the ~ character) to a
-			// space - this does not change the length of the data in the buffer
-			if (gpApp->m_bChangeFixedSpaceToRegularSpace)
-				OverwriteUSFMFixedSpaces(pApp->m_pBuffer);
-
-			// Change USFM discretionary line breaks // to a pair of spaces. We do this
-			// unconditionally because these types of breaks are not likely to be
-			// located in the same place if allowed to pass through to the target text,
-			// and are usually placed in the translation in the final typesetting
-			// stage. This does not change the length of the data in the buffer.
-			OverwriteUSFMDiscretionaryLineBreaks(pApp->m_pBuffer);
-
-			// whm 3Mar2026 a function to normalize all EOLs to CRLF for non-collab
-			// input of usfm text for parsing. For non-collab projects here
-			// in OnNewDocument() we don't force the m_pBuffer to end with EOL
-			// unless the actual input buffer read in has EOL(s) at file end.
-			NormalizeTextEOLsToCRLF(*pApp->m_pBuffer, FALSE);
+			PrepareSourceTextForImport(pApp->m_pBuffer, gpApp->m_bChangeFixedSpaceToRegularSpace);
 
 #ifndef __WXMSW__
 #ifndef _UNICODE
@@ -4458,53 +4427,13 @@ bool CAdapt_ItDoc::DoAbsolutePathFileSave(wxString absPath)
 				pApp->LogUserAction(_T("Failed f.Open() for writing in doc::DoAbsolutePathFileSave(wxString absPath)"));
 				return FALSE;
 			}
-			// The following code is taken from doc::DoSaveFile(), and many comments removed to
-			// keep it short. If anything is unclear then look there for the details
-			CSourcePhrase* pSrcPhrase;
-			CBString aStr;
-			CBString openBraceSlash = "</"; // to avoid "warning: deprecated conversion from string constant to 'char*'"
-
-			// prologue (Changed BEW 02July07 at Bob Eaton's request)
-			gpApp->GetEncodingStringForXmlFiles(aStr);
-			DoWrite(f, aStr);
-
-			// add the comment with the warning about not opening the XML file in MS WORD
-			// 'coz is corrupts it - presumably because there is no XSLT file defined for it
-			// as well. When the file is then (if saved in WORD) loaded back into Adapt It,
-			// the latter goes into an infinite loop when the file is being parsed in.
-			aStr = MakeMSWORDWarning(); // the warning ends with \r\n so we don't need to add them here
-
-			// doc opening tag
-			aStr += "<";
-			aStr += xml_adaptitdoc;
-			aStr += ">\r\n"; // eol chars OK for cross-platform???
-			DoWrite(f, aStr);
-			// Construct the initial <Settings> tag
-			aStr = ConstructSettingsInfoAsXML(1); // internally sets the docVersion attribute
-			// to whatever is the current value of m_docVersionCurrent
-			DoWrite(f, aStr);
-			// Process the list of CSourcePhrase instances
-			SPList::Node* pos_pSP = gpApp->m_pSourcePhrases->GetFirst();
-			while (pos_pSP != NULL)
-			{
-				pSrcPhrase = (CSourcePhrase*)pos_pSP->GetData();
-				pos_pSP = pos_pSP->GetNext();
-				aStr = pSrcPhrase->MakeXML(1); // 1 = indent the element lines with a single tab
-				DoWrite(f, aStr);
-			}
-			// doc closing tag
-			aStr = xml_adaptitdoc;
-			aStr = openBraceSlash + aStr; //"</" + aStr;
-			aStr += ">\r\n"; // eol chars OK for cross-platform???
-			DoWrite(f, aStr);
-
-			// close the file
-			f.Flush();
-			f.Close();
+			const bool written = WriteDocumentXml(f);
+			const bool flushed = written && f.Flush();
+			const bool closed = f.Close();
 			// Restore original current working directory
 			bOK = fn.SetCwd(saveCurWorkingDir);
 			wxASSERT(bOK);
-			return TRUE;
+			return flushed && closed;
 		}
 	}
 	else
@@ -4515,6 +4444,62 @@ bool CAdapt_ItDoc::DoAbsolutePathFileSave(wxString absPath)
 	// document's folder, or the attempt to do f.Open() for writing failed; so
 	// could not save the file - the old version of it will remain on disk
 	return FALSE;
+}
+
+// Serialize the native document to an open file owned by the caller.
+bool CAdapt_ItDoc::WriteDocumentXml(wxFile& f)
+{
+	const auto write = [&f](CBString& element)
+	{
+		const size_t length = element.GetLength();
+		return f.Write(static_cast<char*>(element), length) == length;
+	};
+	// The following code is taken from doc::DoSaveFile(), and many comments removed to
+	// keep it short. If anything is unclear then look there for the details
+	CSourcePhrase* pSrcPhrase;
+	CBString aStr;
+	CBString openBraceSlash = "</"; // to avoid "warning: deprecated conversion from string constant to 'char*'"
+
+	// prologue (Changed BEW 02July07 at Bob Eaton's request)
+	gpApp->GetEncodingStringForXmlFiles(aStr);
+	if (!write(aStr))
+		return false;
+
+	// add the comment with the warning about not opening the XML file in MS WORD
+	// 'coz is corrupts it - presumably because there is no XSLT file defined for it
+	// as well. When the file is then (if saved in WORD) loaded back into Adapt It,
+	// the latter goes into an infinite loop when the file is being parsed in.
+	aStr = MakeMSWORDWarning(); // the warning ends with \r\n so we don't need to add them here
+
+	// doc opening tag
+	aStr += "<";
+	aStr += xml_adaptitdoc;
+	aStr += ">\r\n"; // eol chars OK for cross-platform???
+	if (!write(aStr))
+		return false;
+	// Construct the initial <Settings> tag
+	aStr = ConstructSettingsInfoAsXML(1); // internally sets the docVersion attribute
+	// to whatever is the current value of m_docVersionCurrent
+	if (!write(aStr))
+		return false;
+	// Process the list of CSourcePhrase instances
+	SPList::Node* pos_pSP = gpApp->m_pSourcePhrases->GetFirst();
+	while (pos_pSP != NULL)
+	{
+		pSrcPhrase = (CSourcePhrase*)pos_pSP->GetData();
+		pos_pSP = pos_pSP->GetNext();
+		aStr = pSrcPhrase->MakeXML(1); // 1 = indent the element lines with a single tab
+		if (!write(aStr))
+			return false;
+	}
+	// doc closing tag
+	aStr = xml_adaptitdoc;
+	aStr = openBraceSlash + aStr; //"</" + aStr;
+	aStr += ">\r\n"; // eol chars OK for cross-platform???
+	if (!write(aStr))
+		return false;
+
+	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -25495,11 +25480,44 @@ void CAdapt_ItDoc::AdjustSequNumbers(int nValueForFirst, SPList* pList)
 	}
 }
 
+// Common preprocessing for decoded, non-collaboration source text.
+void CAdapt_ItDoc::PrepareSourceTextForImport(wxString*& pBuffer, bool replaceFixedSpaces)
+{
+	// BEW added 26Aug10. In case we are loading a marked up file we earlier
+	// exported, our custom markers in the exported output would have been changed
+	// to \z-prefixed forms, \zfree, \zfree*, \znote, etc. Here we must convert
+	// back to our internal marker forms, which lack the 'z'. (The z was to support
+	// Paratext import of data containing 3rd party markers unknown to
+	// Paratext/USFM.)
+	ChangeParatextPrivatesToCustomMarkers(*pBuffer);
+
+	// Remove any optional hyphens in the source text for use by Ventura Publisher
+	// (skips over any <-> sequences and updates the App's m_nInputFileLength).
+	RemoveVenturaOptionalHyphens(pBuffer);
+
+	// WHM: These two operations used to run inside TokenizeText(). If the user
+	// requires, change USFM fixed spaces (marked by ~) to a regular space.
+	// This does not change the length of the data in the buffer.
+	if (replaceFixedSpaces)
+		OverwriteUSFMFixedSpaces(pBuffer);
+
+	// Change USFM discretionary line breaks // to a pair of spaces. We do this
+	// unconditionally because these types of breaks are not likely to be
+	// located in the same place if allowed to pass through to the target text,
+	// and are usually placed in the translation in the final typesetting
+	// stage. This does not change the length of the data in the buffer.
+	OverwriteUSFMDiscretionaryLineBreaks(pBuffer);
+
+	// WHM 3Mar2026: Normalize line endings to CRLF for non-collaboration input,
+	// without forcing a final EOL if the input did not have one.
+	NormalizeTextEOLsToCRLF(*pBuffer, FALSE);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 /// \return		nothing
 /// \param		pstr	<- a wxString buffer containing text to process
 /// \remarks
-/// Called from: the Doc's OnNewDocument().
+/// Called from: PrepareSourceTextForImport().
 /// Removes any ventura publisher optional hyphen codes ("<->") from string buffer pstr.
 /// After removing any ventura optional hyphens it resets the App's m_nInputFileLength
 /// global to reflect the new length.
@@ -50310,7 +50328,6 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 {
 	CAdapt_ItApp* pApp = &wxGetApp();
 	wxASSERT(pApp != NULL);
-	CLayout* pLayout = pApp->GetLayout(); // BEW 30Sep19 added
 	// BEW added another member boolean to CAdapt_ItDoc instance, to help with detached ] when ParseWord() parses
 	m_bClosingBracketIsNext = FALSE; // initialise, goes TRUE on when ParseWord() forces a new pSrcPhrase for
 									 // carrying the ] as m_key and m_srcPhrase, restore FALSE when the ] is done with
@@ -50485,7 +50502,7 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 	// whm 19Mar2024 renamed pLastSrcPhrase to pPrevSrcPhrase for better clarity.
 	CSourcePhrase* pPrevSrcPhrase = (CSourcePhrase*)NULL; // initially there isn't one
 	SPList::Node* pPrev_SPposition = NULL;
-	if (gpApp->m_pSourcePhrases->GetCount() > 0 && sequNumber >= 0)
+	if (sequNumber >= 0 && gpApp->m_pSourcePhrases->GetCount() > 0)
 	{
 		// The App is holding at least one source phrase instance within its m_pSourcePhrases
 		// list, and so now at the start of TokenizeText() we know that it is being called on 
@@ -54281,6 +54298,12 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 						// but in the case it was an unexpected end marker - deal with that
 						if (bIsAnEndMkr && !m_bWithinMkrAttributeSpan)
 						{
+							if (pApp->m_pLayout == NULL)
+							{
+								wxLogError(_("Unexpected USFM end marker: %s"), wholeEndMkr.c_str());
+								DeleteSingleSrcPhrase(pSrcPhrase, false);
+								return -1;
+							}
 							int previousLocation = pSrcPhrase->m_nSequNumber;
 							wxString strPrevKey = _T("unknown"); // whm 21Sep2023 changed to "unknown"
 							wxString strPrevAdaption = _T("unknown"); // whm 21Sep2023 changed to "unknown"
@@ -54291,6 +54314,7 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 							// it in the PileList. Control has gotten here because of an error in parsing,
 							// so it's that that needs to be fixed. Or the parsing code needs a fix.
 
+							CLayout* pLayout = pApp->GetLayout(); // BEW 30Sep19 added
 							pLayout->ClearPostWordDataPointers();
 
 							// BEW 27Sep22 add safe code if an errant endmarker is found
@@ -57866,6 +57890,7 @@ int CAdapt_ItDoc::TokenizeText(int nStartingSequNum, SPList* pList, wxString& rB
 				wxString navText = _("Filtered Info Carrier");
 				pDummyLastSrcPhrase->m_inform = navText;
 				// Create a linked CPile ptr instance, and append to Layout's m_pileList
+				CLayout* pLayout = pApp->GetLayout();
 				CPile* pPile = pLayout->CreatePile(pDummyLastSrcPhrase);
 				pLayout->GetPileList()->Append(pPile);
 				// Note: Associating with a valid pPile means that CPile's test using

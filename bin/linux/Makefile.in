@@ -91,6 +91,7 @@ POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
 bin_PROGRAMS = adaptit$(EXEEXT)
+check_PROGRAMS = adaptit-cli$(EXEEXT)
 subdir = .
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/gettext.m4 \
@@ -266,6 +267,11 @@ am__v_lt_1 =
 adaptit_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CXXLD) $(AM_CXXFLAGS) \
 	$(CXXFLAGS) $(adaptit_LDFLAGS) $(LDFLAGS) -o $@
+am_adaptit_cli_OBJECTS = ../../source/Adapt_ItCli.$(OBJEXT)
+adaptit_cli_OBJECTS = $(am_adaptit_cli_OBJECTS)
+adaptit_cli_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) \
+	$(LIBTOOLFLAGS) --mode=link $(CXXLD) $(AM_CXXFLAGS) \
+	$(CXXFLAGS) $(adaptit_cli_LDFLAGS) $(LDFLAGS) -o $@
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
 am__v_P_0 = false
@@ -285,6 +291,7 @@ am__depfiles_remade = ../../source/$(DEPDIR)/AIPrintPreviewFrame.Po \
 	../../source/$(DEPDIR)/AIPrintout.Po \
 	../../source/$(DEPDIR)/Adapt_It.Po \
 	../../source/$(DEPDIR)/Adapt_ItCanvas.Po \
+	../../source/$(DEPDIR)/Adapt_ItCli.Po \
 	../../source/$(DEPDIR)/Adapt_ItDoc.Po \
 	../../source/$(DEPDIR)/Adapt_ItView.Po \
 	../../source/$(DEPDIR)/Adapt_It_Resources.Po \
@@ -449,8 +456,8 @@ AM_V_CXXLD = $(am__v_CXXLD_@AM_V@)
 am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
-SOURCES = $(adaptit_SOURCES)
-DIST_SOURCES = $(adaptit_SOURCES)
+SOURCES = $(adaptit_SOURCES) $(adaptit_cli_SOURCES)
+DIST_SOURCES = $(adaptit_SOURCES) $(adaptit_cli_SOURCES)
 RECURSIVE_TARGETS = all-recursive check-recursive cscopelist-recursive \
 	ctags-recursive dvi-recursive html-recursive info-recursive \
 	install-data-recursive install-dvi-recursive \
@@ -714,6 +721,10 @@ top_srcdir = @top_srcdir@
 
 # these are the headers for your project
 noinst_HEADERS = $(wildcard $(srcdir)/../../source/*.h)
+adaptit_cli_SOURCES = ../../source/Adapt_ItCli.cpp
+adaptit_cli_LDFLAGS = -Wl,--wrap=main $(adaptit_LDFLAGS)
+adaptit_cli_LDADD = $(adaptit_OBJECTS)
+adaptit_cli_DEPENDENCIES = $(adaptit_OBJECTS)
 
 # Install either the x86-64 or x86 (80386) binary build of bibledit-rdwrt
 # Detect the architecture based on /bin/ls. If the architecture is not
@@ -725,7 +736,11 @@ noinst_HEADERS = $(wildcard $(srcdir)/../../source/*.h)
 # Localization data
 SUBDIRS = po
 ACLOCAL_AMFLAGS = -I m4
-EXTRA_DIST = config.rpath
+EXTRA_DIST = config.rpath ../../tests/fixtures/minimal.usfm ../../tests/fixtures/minimal.expected.usfm \
+	../../tests/fixtures/marker-boundaries.usfm ../../tests/fixtures/marker-boundaries.expected.usfm \
+	../../testdocs/docV5_additions_test3.txt ../../tests/fixtures/docV5_additions_test3.expected.usfm \
+	../../tests/check-usfm-convert.sh
+
 xmldir = $(pkgdatadir)
 xml_DATA = ../../xml/AI_USFM.xml ../../xml/AI_UserProfiles.xml \
 	../../xml/books.xml ../../xml/aiDefault.css \
@@ -1006,6 +1021,15 @@ uninstall-binPROGRAMS:
 
 clean-binPROGRAMS:
 	@list='$(bin_PROGRAMS)'; test -n "$$list" || exit 0; \
+	echo " rm -f" $$list; \
+	rm -f $$list || exit $$?; \
+	test -n "$(EXEEXT)" || exit 0; \
+	list=`for p in $$list; do echo "$$p"; done | sed 's/$(EXEEXT)$$//'`; \
+	echo " rm -f" $$list; \
+	rm -f $$list
+
+clean-checkPROGRAMS:
+	@list='$(check_PROGRAMS)'; test -n "$$list" || exit 0; \
 	echo " rm -f" $$list; \
 	rm -f $$list || exit $$?; \
 	test -n "$(EXEEXT)" || exit 0; \
@@ -1375,6 +1399,12 @@ clean-binPROGRAMS:
 adaptit$(EXEEXT): $(adaptit_OBJECTS) $(adaptit_DEPENDENCIES) $(EXTRA_adaptit_DEPENDENCIES) 
 	@rm -f adaptit$(EXEEXT)
 	$(AM_V_CXXLD)$(adaptit_LINK) $(adaptit_OBJECTS) $(adaptit_LDADD) $(LIBS)
+../../source/Adapt_ItCli.$(OBJEXT): ../../source/$(am__dirstamp) \
+	../../source/$(DEPDIR)/$(am__dirstamp)
+
+adaptit-cli$(EXEEXT): $(adaptit_cli_OBJECTS) $(adaptit_cli_DEPENDENCIES) $(EXTRA_adaptit_cli_DEPENDENCIES)
+	@rm -f adaptit-cli$(EXEEXT)
+	$(AM_V_CXXLD)$(adaptit_cli_LINK) $(adaptit_cli_OBJECTS) $(adaptit_cli_LDADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
@@ -1387,6 +1417,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/AIPrintout.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/Adapt_It.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/Adapt_ItCanvas.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/Adapt_ItCli.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/Adapt_ItDoc.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/Adapt_ItView.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../source/$(DEPDIR)/Adapt_It_Resources.Po@am__quote@ # am--include-marker
@@ -2044,6 +2075,8 @@ distcleancheck: distclean
 	       $(distcleancheck_listfiles) ; \
 	       exit 1; } >&2
 check-am: all-am
+	$(MAKE) $(AM_MAKEFLAGS) $(check_PROGRAMS)
+	$(MAKE) $(AM_MAKEFLAGS) check-local
 check: check-recursive
 all-am: Makefile $(PROGRAMS) $(DATA) $(HEADERS)
 installdirs: installdirs-recursive
@@ -2085,7 +2118,8 @@ maintainer-clean-generic:
 	@echo "it deletes files that may require special tools to rebuild."
 clean: clean-recursive
 
-clean-am: clean-binPROGRAMS clean-generic clean-libtool mostlyclean-am
+clean-am: clean-binPROGRAMS clean-checkPROGRAMS clean-generic \
+	clean-libtool mostlyclean-am
 
 distclean: distclean-recursive
 	-rm -f $(am__CONFIG_DISTCLEAN_FILES)
@@ -2093,6 +2127,7 @@ distclean: distclean-recursive
 	-rm -f ../../source/$(DEPDIR)/AIPrintout.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_It.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_ItCanvas.Po
+	-rm -f ../../source/$(DEPDIR)/Adapt_ItCli.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_ItDoc.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_ItView.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_It_Resources.Po
@@ -2292,6 +2327,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ../../source/$(DEPDIR)/AIPrintout.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_It.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_ItCanvas.Po
+	-rm -f ../../source/$(DEPDIR)/Adapt_ItCli.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_ItDoc.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_ItView.Po
 	-rm -f ../../source/$(DEPDIR)/Adapt_It_Resources.Po
@@ -2459,25 +2495,26 @@ uninstall-am: uninstall-afmDATA uninstall-binPROGRAMS \
 	uninstall-docStartDATA uninstall-htmlhelpDATA \
 	uninstall-htmlmainDATA uninstall-miscDATA uninstall-xmlDATA
 
-.MAKE: $(am__recursive_targets) install-am install-strip
+.MAKE: $(am__recursive_targets) check-am install-am install-strip
 
 .PHONY: $(am__recursive_targets) CTAGS GTAGS TAGS all all-am \
-	am--depfiles am--refresh check check-am clean \
-	clean-binPROGRAMS clean-cscope clean-generic clean-libtool \
-	cscope cscopelist-am ctags ctags-am dist dist-all dist-bzip2 \
-	dist-gzip dist-lzip dist-shar dist-tarZ dist-xz dist-zip \
-	dist-zstd distcheck distclean distclean-compile \
-	distclean-generic distclean-libtool distclean-tags \
-	distcleancheck distdir distuninstallcheck dvi dvi-am html \
-	html-am info info-am install install-afmDATA install-am \
-	install-binPROGRAMS install-data install-data-am \
-	install-docAdminDATA install-docFileDATA install-docStartDATA \
-	install-dvi install-dvi-am install-exec install-exec-am \
-	install-html install-html-am install-htmlhelpDATA \
-	install-htmlmainDATA install-info install-info-am install-man \
-	install-miscDATA install-pdf install-pdf-am install-ps \
-	install-ps-am install-strip install-xmlDATA installcheck \
-	installcheck-am installdirs installdirs-am maintainer-clean \
+	am--depfiles am--refresh check check-am check-local clean \
+	clean-binPROGRAMS clean-checkPROGRAMS clean-cscope \
+	clean-generic clean-libtool cscope cscopelist-am ctags \
+	ctags-am dist dist-all dist-bzip2 dist-gzip dist-lzip \
+	dist-shar dist-tarZ dist-xz dist-zip dist-zstd distcheck \
+	distclean distclean-compile distclean-generic \
+	distclean-libtool distclean-tags distcleancheck distdir \
+	distuninstallcheck dvi dvi-am html html-am info info-am \
+	install install-afmDATA install-am install-binPROGRAMS \
+	install-data install-data-am install-docAdminDATA \
+	install-docFileDATA install-docStartDATA install-dvi \
+	install-dvi-am install-exec install-exec-am install-html \
+	install-html-am install-htmlhelpDATA install-htmlmainDATA \
+	install-info install-info-am install-man install-miscDATA \
+	install-pdf install-pdf-am install-ps install-ps-am \
+	install-strip install-xmlDATA installcheck installcheck-am \
+	installdirs installdirs-am maintainer-clean \
 	maintainer-clean-generic mostlyclean mostlyclean-compile \
 	mostlyclean-generic mostlyclean-libtool pdf pdf-am ps ps-am \
 	tags tags-am uninstall uninstall-afmDATA uninstall-am \
@@ -2488,6 +2525,11 @@ uninstall-am: uninstall-afmDATA uninstall-binPROGRAMS \
 
 .PRECIOUS: Makefile
 
+
+check-local: adaptit-cli
+	env -u DISPLAY -u WAYLAND_DISPLAY ./adaptit-cli --help
+	$(SHELL) "$(srcdir)/../../tests/check-usfm-convert.sh" "$(srcdir)/../../tests/fixtures" \
+		"$(srcdir)/../../testdocs/docV5_additions_test3.txt"
 
 #
 # Main resource files and help data

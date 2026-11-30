@@ -13,6 +13,19 @@ noinst_HEADERS = $(wildcard $(srcdir)/../../source/*.h)
 # of the other Makefile.am variables
 bin_PROGRAMS = adaptit
 
+# Build with make check or make adaptit-cli, not with the package build.
+# GNU ld selects the console entry point while reusing the desktop objects.
+check_PROGRAMS = adaptit-cli
+adaptit_cli_SOURCES = ../../source/Adapt_ItCli.cpp
+adaptit_cli_LDFLAGS = -Wl,--wrap=main $(adaptit_LDFLAGS)
+adaptit_cli_LDADD = $(adaptit_OBJECTS)
+adaptit_cli_DEPENDENCIES = $(adaptit_OBJECTS)
+
+check-local: adaptit-cli
+	env -u DISPLAY -u WAYLAND_DISPLAY ./adaptit-cli --help
+	$(SHELL) "$(srcdir)/../../tests/check-usfm-convert.sh" "$(srcdir)/../../tests/fixtures" \
+		"$(srcdir)/../../testdocs/docV5_additions_test3.txt"
+
 # Install either the x86-64 or x86 (80386) binary build of bibledit-rdwrt
 # Detect the architecture based on /bin/ls. If the architecture is not
 # x86-64 or 80386 then error.
@@ -23,7 +36,10 @@ bin_PROGRAMS = adaptit
 # Localization data
 SUBDIRS = po
 ACLOCAL_AMFLAGS = -I m4
-EXTRA_DIST = config.rpath
+EXTRA_DIST = config.rpath ../../tests/fixtures/minimal.usfm ../../tests/fixtures/minimal.expected.usfm \
+	../../tests/fixtures/marker-boundaries.usfm ../../tests/fixtures/marker-boundaries.expected.usfm \
+	../../testdocs/docV5_additions_test3.txt ../../tests/fixtures/docV5_additions_test3.expected.usfm \
+	../../tests/check-usfm-convert.sh
 
 #
 # Main resource files and help data

@@ -40,6 +40,8 @@
 #include <wx/docview.h>
 #include <wx/textfile.h>
 
+#include <cstring>
+
 // BEW removed 15Jun11 until we support OXES
 // BEW reinstated 19May12, for OXES v1 support
 //#include "Oxes.h"
@@ -1003,6 +1005,114 @@ wxString PrepareUniqueFilenameForExport(wxString exportFilename, bool bDoAlways,
 	return exportFilename;
 }
 
+// BEW 8Dec06: Source export uses UTF-8 regardless of the project's encoding.
+// BEW 11Jul14: Prepend U+FEFF before UTF-8 conversion to write a BOM.
+// WHM 29Nov07: Do not write the terminating NUL; it made exports look binary.
+bool WriteSourceText(wxFile& file, const wxString& source)
+{
+	const wxCharBuffer bytes = (wxString(static_cast<wxChar>(0xFEFF)) + source).utf8_str();
+	if (!bytes.data())
+		return false;
+	const size_t length = std::strlen(bytes.data());
+	return file.Write(bytes.data(), length) == length;
+}
+
+// Post-process reconstructed source text before writing USFM or rendering RTF.
+void PrepareSourceTextForExport(wxString& source, bool bRTFOutput, bool bUnstructuredData)
+{
+	// BEW 5Sep14, added next line -- we should exclude our custom markers from a source export
+	// whm 6Jan2024 modified. We should not remove from exports all that is removed in the
+	// broader ExcludeCustomMarkersAndRemFromExport() function that was made below.
+	// It is important especially for source text exports that they include all markers including
+	// filtered information. The reason: The filtering routines depend on a function called
+	// ReorderFilterMaterialUsingUsfmStructData() which will not work correctly unless the
+	// input text given to the GetUsfmStructureAndExtent() functions has all markers - especially
+	// the filterable ones. When the user does an Edit Source Text action which changes the
+	// usfm structure of filterable markers makes a call to RebuildSourceText() which must include
+	// the filtered information in the source text it generates. Also, when the user opens a
+	// document that was previously created before the usfmstruct mechanism was implemented,
+	// the app will need to call RebuildSourceText() at the end of the (existing) document
+	// opening process to get an input text that as closely as possible is an exact representation
+	// of the original input text that was used to create the original document, including all
+	// markers that would not have existed (even those AI later filtered) when the document
+	// was first created. AI's custom markers \note, \bt..., and \free would normally be
+	// added later after the document was created - and those "custom markers" are always
+	// filtered, and cannot be unfiltered by the user. Hence, it is OK for those, but only
+	// those to be removed from source text exports here.
+	// For now then, I'm replaceing the ExcludeCustomMarkersAndRemFromExport() call with the
+	// ExcludeCustomMarkersFromExport() call which only removes AI's custom markers: \note,
+	// \bt..., and \free
+	//ExcludeCustomMarkersAndRemFromExport(); // defined in ExportFunctions.cpp
+	ExcludeCustomMarkersFromExport();
+
+#if defined(_DEBUG)
+	//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
+#endif
+
+	// Apply output filter to the source text
+	source = ApplyOutputFilterToText(source, m_exportBareMarkers, m_exportFilterFlags, bRTFOutput, sourceTextExport);
+#if defined(_DEBUG)
+	//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
+#endif
+
+	// format for text oriented output
+	// whm 21Jan2026 removed the FormatMarkerBufferForOutput() call here for rebuilding of
+	// source text. It is no longer needed with the addition of m_follWsMkrsAndPuncts member
+	// to CSourcePhrase, since whitespace, markers and punctuation are now more accurately
+	// rendered within the rebuilt text - rendering the FormatMarkerBufferForOutput()
+	// redundant.
+	// whm 26Jan2026 reinstated, but with a disabled whitespace copying from the info stored
+	// within the .usfmstruct file. It is needed still, but mainly to remove space before EOLs.
+	// A bool flag bRemoveSpaceBeforeEOLsOnly is set to TRUE at the beginning of the
+	// FormatMarkerBufferForOutput() function below that disables the copying from the info
+	// stored witihin the .usfmstruct file. That flag can be temporarily set to FALSE which
+	// will then notify the developer via break points when it can't sync markers due
+	// to some reason.
+	FormatMarkerBufferForOutput(source, sourceTextExport);
+#if defined(_DEBUG)
+	//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
+#endif
+	// whm 21Jan2026 removed the RemoveMultipleSpaces() call here for rebuilding of
+	// source text. It is no longer needed with the addition of m_follWsMkrsAndPuncts member
+	// to CSourcePhrase, since whitespace, markers and punctuation are now more accurately
+	// rendered within the rebuilt text - rendering the RemoveMultipleSpaces()
+	// redundant.
+	//source = RemoveMultipleSpaces(source);
+#if defined(_DEBUG)
+	//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
+#endif
+
+	// whm 19Sept2023 added to regularize the EOLs to CRLF and reduce multiple CRLFs to
+	// a single CRLF
+	// whm 21Jan2026 removed the NormalizeTextEOLsToCRLF() call here for rebuilding of
+	// source text. It is no longer needed with the addition of m_follWsMkrsAndPuncts member
+	// to CSourcePhrase, since whitespace, markers and punctuation are now more accurately
+	// rendered within the rebuilt text - rendering the NormalizeTextEOLsToCRLF()
+	// redundant.
+	//NormalizeTextEOLsToCRLF(source, TRUE); // TRUE second parameter defaults bEndWithEOL to TRUE
+
+	if (bUnstructuredData)
+		FormatUnstructuredTextBufferForOutput(source, bRTFOutput);
+
+	// do the check for a document with only paragraph markers (not needed, I fixed
+	// FormatUnstructuredTextBufferForOutput() instead)
+	//if (IsDocWithParagraphMarkersOnly(gpApp->m_pSourcePhrases))
+	//{
+		// input data had no SFMs, AI will have inserted possibly many \p markers,
+		// these have to now be removed
+	//	source = RemoveParagraphMarkersOnly(source);
+	//}
+
+	if (!bRTFOutput)
+	{
+		ChangeCustomMarkersToParatextPrivates(source); // change our custom markers to
+													   // \z... markers for Paratext
+//#if defined(_DEBUG)
+//			wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
+//#endif
+	}
+}
+
 // BEW modified 10Aug09, to support exporting of glosses or free translations as well
 // whm 6Aug11 revised for support for protecting inputs/outputs folder navigation
 // whm 9Dec11 revised for support of export filename prefix and/or suffix and adjusted
@@ -1800,101 +1910,12 @@ void DoExportAsType(enum ExportType exportType)
 		nTextLength = RebuildSourceText(source, pList);
 		nTextLength = nTextLength; // avoid gcc warning set but not used warning
 
-		// BEW 5Sep14, added next line -- we should exclude our custom markers from a source export
-		// whm 6Jan2024 modified. We should not remove from exports all that is removed in the
-		// broader ExcludeCustomMarkersAndRemFromExport() function that was made below. 
-		// It is important especially for source text exports that they include all markers including
-		// filtered information. The reason: The filtering routines depend on a function called
-		// ReorderFilterMaterialUsingUsfmStructData() which will not work correctly unless the
-		// input text given to the GetUsfmStructureAndExtent() functions has all markers - especially
-		// the filterable ones. When the user does an Edit Source Text action which changes the
-		// usfm structure of filterable markers makes a call to RebuildSourceText() which must include
-		// the filtered information in the source text it generates. Also, when the user opens a
-		// document that was previously created before the usfmstruct mechanism was implemented,
-		// the app will need to call RebuildSourceText() at the end of the (existing) document
-		// opening process to get an input text that as closely as possible is an exact representation
-		// of the original input text that was used to create the original document, including all
-		// markers that would not have existed (even those AI later filtered) when the document
-		// was first created. AI's custom markers \note, \bt..., and \free would normally be
-		// added later after the document was created - and those "custom markers" are always 
-		// filtered, and cannot be unfiltered by the user. Hence, it is OK for those, but only
-		// those to be removed from source text exports here.
-		// For now then, I'm replaceing the ExcludeCustomMarkersAndRemFromExport() call with the 
-		// ExcludeCustomMarkersFromExport() call which only removes AI's custom markers: \note, 
-		// \bt..., and \free
-		//ExcludeCustomMarkersAndRemFromExport(); // defined in ExportFunctions.cpp
-		ExcludeCustomMarkersFromExport();
-
-#if defined(_DEBUG)
-		//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
-#endif
-
-		// Apply output filter to the source text
-		source = ApplyOutputFilterToText(source, m_exportBareMarkers, m_exportFilterFlags, bRTFOutput, sourceTextExport);
-#if defined(_DEBUG)
-		//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
-#endif
-
-		// format for text oriented output
-		// whm 21Jan2026 removed the FormatMarkerBufferForOutput() call here for rebuilding of
-		// source text. It is no longer needed with the addition of m_follWsMkrsAndPuncts member
-		// to CSourcePhrase, since whitespace, markers and punctuation are now more accurately
-		// rendered within the rebuilt text - rendering the FormatMarkerBufferForOutput() 
-		// redundant.
-		// whm 26Jan2026 reinstated, but with a disabled whitespace copying from the info stored
-		// within the .usfmstruct file. It is needed still, but mainly to remove space before EOLs.
-		// A bool flag bRemoveSpaceBeforeEOLsOnly is set to TRUE at the beginning of the 
-		// FormatMarkerBufferForOutput() function below that disables the copying from the info 
-		// stored witihin the .usfmstruct file. That flag can be temporarily set to FALSE which
-		// will then notify the developer via break points when it can't sync markers due
-		// to some reason.
-		FormatMarkerBufferForOutput(source, sourceTextExport);
-#if defined(_DEBUG)
-		//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
-#endif
-		// whm 21Jan2026 removed the RemoveMultipleSpaces() call here for rebuilding of
-		// source text. It is no longer needed with the addition of m_follWsMkrsAndPuncts member
-		// to CSourcePhrase, since whitespace, markers and punctuation are now more accurately
-		// rendered within the rebuilt text - rendering the RemoveMultipleSpaces() 
-		// redundant.
-		//source = RemoveMultipleSpaces(source);
-#if defined(_DEBUG)
-		//wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
-#endif
-
-		// whm 19Sept2023 added to regularize the EOLs to CRLF and reduce multiple CRLFs to
-		// a single CRLF
-		// whm 21Jan2026 removed the NormalizeTextEOLsToCRLF() call here for rebuilding of
-		// source text. It is no longer needed with the addition of m_follWsMkrsAndPuncts member
-		// to CSourcePhrase, since whitespace, markers and punctuation are now more accurately
-		// rendered within the rebuilt text - rendering the NormalizeTextEOLsToCRLF() 
-		// redundant.
-		//NormalizeTextEOLsToCRLF(source, TRUE); // TRUE second parameter defaults bEndWithEOL to TRUE 
-
-		if (gbIsUnstructuredData)
-			FormatUnstructuredTextBufferForOutput(source, bRTFOutput);
-
-		// do the check for a document with only paragraph markers (not needed, I fixed
-		// FormatUnstructuredTextBufferForOutput() instead)
-		//if (IsDocWithParagraphMarkersOnly(gpApp->m_pSourcePhrases))
-		//{
-			// input data had no SFMs, AI will have inserted possibly many \p markers,
-			// these have to now be removed
-		//	source = RemoveParagraphMarkersOnly(source);
-		//}
+		PrepareSourceTextForExport(source, bRTFOutput, gbIsUnstructuredData);
 
 		if (bRTFOutput)
 		{
 			DoExportTextToRTF(sourceTextExport, exportPath, fname, source);
 			//return; // whm modified 11Jul11. Return below after wxMessageBox
-		}
-		else
-		{
-			ChangeCustomMarkersToParatextPrivates(source); // change our custom markers to
-														   // \z... markers for Paratext
-//#if defined(_DEBUG)
-//			wxLogDebug(_T("case SourceTextExport: line %d, source=%s"), __LINE__, source.c_str());
-//#endif
 		}
 	} // end of case sourceTextExport:
 		break;
@@ -2293,23 +2314,12 @@ void DoExportAsType(enum ExportType exportType)
 	{
 	case sourceTextExport:
 	{
-		// Bruce added 8Dec06 two following lines
-		wxFontEncoding saveSrcEncoding = gpApp->m_srcEncoding; // I don't want
-		// to mess with checking whether the enforced conversion is safe
-		// to leave in place or not, so I'll restore afterwards
-		gpApp->m_srcEncoding = wxFONTENCODING_UTF8; // BEW added 8Dec06 to
-		// force conversion to UTF-8 always when exporting, same as is now
-		// done for SFM export of the target text
-		// BEW 11Jul14, add the utf16 BOM, before the conversion to UTF8 is done
-		source = theBom + source;
-		// whm modification 29Nov07 Removed the FALSE parameter from ConvertAndWrite
-		// so that source text exports don't get written with a null char embedded as
-		// the last character of the file. The spurious null character was causing
-		// programs like WinMerge to consider "new source text.txt" files as binary
-		// files rather than plain text files. This (and else block below) are the
-		// only places where the FALSE parameter was used in the MFC code.
-		gpApp->ConvertAndWrite(gpApp->m_srcEncoding,&f,source); // ,FALSE);
-		gpApp->m_srcEncoding = saveSrcEncoding; // Bruce added 8Dec06
+		if (!WriteSourceText(f, source))
+		{
+			gpApp->m_bUserDlgOrMessageRequested = TRUE;
+			wxLogError(_("Unable to write the exported source text file: %s"), exportPath.c_str());
+			return;
+		}
 	}
 		break;
 	case glossesTextExport:
@@ -17961,7 +17971,7 @@ wxString GetUnfilteredInfoMinusMMarkersAndCrossRefs(CSourcePhrase* pSrcPhrase,
 // pList of source phrases. The new scheme of storing the m_follWsMkrsAndPuncts member 
 // makes it possible to reconstruct the source text a simpler process for each source 
 // phrase instance being rebuilt.
-int RebuildSourceText(wxString& source, SPList* pUseThisList)
+int RebuildSourceText(wxString& source, SPList* pUseThisList, bool showProgress)
 {
 #if defined(_DEBUG)
 	wxLog::EnableLogging(true); // this undoes the effect of wxLogNull in DoExportAsType()
@@ -17989,8 +17999,11 @@ int RebuildSourceText(wxString& source, SPList* pUseThisList)
 	//wxFileName fn(exportName);
 	msgDisplayed = progMsg.Format(progMsg, 1, nTotal);
 	CStatusBar* pStatusBar = NULL;
-	pStatusBar = (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
-	pStatusBar->StartProgress(_("Rebuilding Source Text"), msgDisplayed, nTotal);
+	if (showProgress)
+	{
+		pStatusBar = (CStatusBar*)gpApp->GetMainFrame()->m_pStatusBar;
+		pStatusBar->StartProgress(_("Rebuilding Source Text"), msgDisplayed, nTotal);
+	}
 	int counter = 0;
 
 	// BEW 5Apr23, (legacy commenting...) As we traverse the list of CSourcePhrase 
@@ -18128,7 +18141,7 @@ int RebuildSourceText(wxString& source, SPList* pUseThisList)
 #endif
 
 		counter++;
-		if (counter % 200 == 0)
+		if (pStatusBar && counter % 200 == 0)
 		{
 			msgDisplayed = progMsg.Format(progMsg, counter, nTotal);
 			pStatusBar->UpdateProgress(_("Rebuilding Source Text"), counter, msgDisplayed);
@@ -18630,7 +18643,8 @@ int RebuildSourceText(wxString& source, SPList* pUseThisList)
 	} // end of while (pos_pList != NULL) for scanning whole document's CSourcePhrase instances
 
 
-	pStatusBar->FinishProgress(_("Rebuilding Source Text"));
+	if (pStatusBar)
+		pStatusBar->FinishProgress(_("Rebuilding Source Text"));
 
 	// whm 27Feb2026 Don't automatically trim whitespace, EOLs from end of source buffer.
 	//source.Trim(); // trim the end
