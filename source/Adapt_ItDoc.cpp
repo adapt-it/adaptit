@@ -1272,38 +1272,7 @@ bool CAdapt_ItDoc::OnNewDocument()
 			SetFilename(pApp->m_curOutputPath, TRUE);// TRUE notify all views
 			Modify(FALSE);
 
-			// BEW added 26Aug10. In case we are loading a marked up file we earlier
-			// exported, our custom markers in the exported output would have been changed
-			// to \z-prefixed forms, \zfree, \zfree*, \znote, etc. Here we must convert
-			// back to our internal marker forms, which lack the 'z'. (The z was to support
-			// Paratext import of data containing 3rd party markers unknown to
-			// Paratext/USFM.)
-			ChangeParatextPrivatesToCustomMarkers(*pApp->m_pBuffer);
-
-			// remove any optional hyphens in the source text for use by Ventura Publisher
-			 // (skips over any <-> sequences, and gives new m_pBuffer contents & new
-			 // m_nInputFileLength value)
-			RemoveVenturaOptionalHyphens(pApp->m_pBuffer);
-
-			// whm wx version: moved the following OverwriteUSFMFixedSpaces and
-			// OverwriteUSFMDiscretionaryLineBreaks calls here from within TokenizeText if
-			// user requires, change USFM fixed spaces (marked by the ~ character) to a
-			// space - this does not change the length of the data in the buffer
-			if (gpApp->m_bChangeFixedSpaceToRegularSpace)
-				OverwriteUSFMFixedSpaces(pApp->m_pBuffer);
-
-			// Change USFM discretionary line breaks // to a pair of spaces. We do this
-			// unconditionally because these types of breaks are not likely to be
-			// located in the same place if allowed to pass through to the target text,
-			// and are usually placed in the translation in the final typesetting
-			// stage. This does not change the length of the data in the buffer.
-			OverwriteUSFMDiscretionaryLineBreaks(pApp->m_pBuffer);
-
-			// whm 3Mar2026 a function to normalize all EOLs to CRLF for non-collab
-			// input of usfm text for parsing. For non-collab projects here
-			// in OnNewDocument() we don't force the m_pBuffer to end with EOL
-			// unless the actual input buffer read in has EOL(s) at file end.
-			NormalizeTextEOLsToCRLF(*pApp->m_pBuffer, FALSE);
+			PrepareSourceTextForImport(pApp->m_pBuffer, gpApp->m_bChangeFixedSpaceToRegularSpace);
 
 #ifndef __WXMSW__
 #ifndef _UNICODE
@@ -25495,11 +25464,44 @@ void CAdapt_ItDoc::AdjustSequNumbers(int nValueForFirst, SPList* pList)
 	}
 }
 
+// Common preprocessing for decoded, non-collaboration source text.
+void CAdapt_ItDoc::PrepareSourceTextForImport(wxString*& pBuffer, bool replaceFixedSpaces)
+{
+	// BEW added 26Aug10. In case we are loading a marked up file we earlier
+	// exported, our custom markers in the exported output would have been changed
+	// to \z-prefixed forms, \zfree, \zfree*, \znote, etc. Here we must convert
+	// back to our internal marker forms, which lack the 'z'. (The z was to support
+	// Paratext import of data containing 3rd party markers unknown to
+	// Paratext/USFM.)
+	ChangeParatextPrivatesToCustomMarkers(*pBuffer);
+
+	// Remove any optional hyphens in the source text for use by Ventura Publisher
+	// (skips over any <-> sequences and updates the App's m_nInputFileLength).
+	RemoveVenturaOptionalHyphens(pBuffer);
+
+	// WHM: These two operations used to run inside TokenizeText(). If the user
+	// requires, change USFM fixed spaces (marked by ~) to a regular space.
+	// This does not change the length of the data in the buffer.
+	if (replaceFixedSpaces)
+		OverwriteUSFMFixedSpaces(pBuffer);
+
+	// Change USFM discretionary line breaks // to a pair of spaces. We do this
+	// unconditionally because these types of breaks are not likely to be
+	// located in the same place if allowed to pass through to the target text,
+	// and are usually placed in the translation in the final typesetting
+	// stage. This does not change the length of the data in the buffer.
+	OverwriteUSFMDiscretionaryLineBreaks(pBuffer);
+
+	// WHM 3Mar2026: Normalize line endings to CRLF for non-collaboration input,
+	// without forcing a final EOL if the input did not have one.
+	NormalizeTextEOLsToCRLF(*pBuffer, FALSE);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 /// \return		nothing
 /// \param		pstr	<- a wxString buffer containing text to process
 /// \remarks
-/// Called from: the Doc's OnNewDocument().
+/// Called from: PrepareSourceTextForImport().
 /// Removes any ventura publisher optional hyphen codes ("<->") from string buffer pstr.
 /// After removing any ventura optional hyphens it resets the App's m_nInputFileLength
 /// global to reflect the new length.

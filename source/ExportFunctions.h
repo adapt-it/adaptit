@@ -64,6 +64,7 @@ wxString ExtractSpacelessPunctCharsFromString(wxString str, int SrcOrTgtIndex, w
 //	bool bIncludeNote,
 //	bool bDoCountForFreeTrans, bool bCountInTargetTextLine);
 void		DoExportAsType(enum ExportType exportType); // BEW removed bForceUTF8Conversion 21July12
+void		PrepareSourceTextForExport(wxString& source, bool bRTFOutput, bool bUnstructuredData);
 void		DoExportInterlinearRTF();
 void		DoExportTextToRTF(enum ExportType exportType, wxString exportPath, 
 							  wxString exportName, wxString& Buffer);

@@ -319,6 +319,7 @@ protected:
 
 public:
 	bool			IsUnstructuredPlainText(wxString& rText);
+	void			PrepareSourceTextForImport(wxString*& pBuffer, bool replaceFixedSpaces);
 	void			OverwriteUSFMFixedSpaces(wxString*& pstr);
 	void			OverwriteUSFMDiscretionaryLineBreaks(wxString*& pstr);
 	void			PutPhraseBoxAtDocEnd();

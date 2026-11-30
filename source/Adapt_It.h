@@ -5854,6 +5854,7 @@ public:
 
 	CAdapt_ItView* GetView();		// convenience function for accessing the View
 	void	InitializeFonts(); // whm added
+	void	InitializeParserMarkers();
 	void	InitializePunctuation(); // whm added
 	bool	InitializeLanguageLocale(wxString shortLangName, wxString longLangName,
 				wxString pathPrefix);

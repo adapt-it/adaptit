@@ -25097,152 +25097,7 @@ bool CAdapt_ItApp::OnInit() // MFC calls this InitInstance()
     m_footnoteMarkerSet.Add(_T("\\fv "));
     m_footnoteMarkerSet.Add(_T("\\fm "));
 
-    // BEW 24Oct14, Some of the following potentially may be nested, so instead of guessing
-    // which might qualify as such, just add all of them with + inserted within each, to
-    // each set
-    // BEW 11Oct10, we need this fast-access string for improving punctuation support when
-    // inline markers are in the immediate context (since endmarkers for inline markers
-    // should be handled within ParseWord(), we'll have two strings
-    // 
-    // whm 23Feb2024 comment: I don't see any explicit evidence in the USFM3 docs that \\+fig or \\+fig* 
-    // exist they could exist according to the definition of "nested markup" at:
-    // https://ubsicap.github.io/usfm/characters/nesting.html#indicating-that-a-character-marker-is-nested
-    // The only explicit examples I can find are for the inline binding marker \+nd ...\+nd* where 
-    // the \+nd* end marker is optional - closed by the parent end marker, a documented example for
-    // \+jmp ... \+jmp embedded within an extended footnote \ef ... \+jmp ...\+jmp* ... \ef*.
-    // 
-    // If the following two inline nonbinding marker set include \fig ...\fig* and \+fig ...\+fig*, I think
-    // they should also include the \jmp ...\jmp* and \+jmp ...\+jmp* ones too, so I'm adding them as of 23Feb2024.
-    // whm 22Mar2024 testing indicates that the stand-alone \xt ...\xt* "linking" marker needs to be added to the
-    // inlineNonbinding fast access strings below, so as of this date I added \xt to m_inlineNonbindingMarkers and 
-    // \xt* to the m_inlineNonbindingEndMarkers set below:
-    m_inlineNonbindingEndMarkers = _T("\\wj* \\sls* \\tl* \\+wj* \\+qt* \\+sls* \\+tl* \\fig* \\+fig* \\jmp* \\+jmp* \\xt* "); // whm 23Feb2024 added \\jmp* and \\+jmp*
-    m_inlineNonbindingMarkers = _T("\\wj \\sls \\tl \\+wj \\+qt \\+sls \\+tl \\fig \\+fig \\jmp \\+jmp \\xt "); // whm 23Feb2024 added \\jmp and \\+jmp
-    // the next set each have an endmarkers, we'll not bother to have a separate string
-    // for the endmarkers, but just use this one string for both (BEW added \\qs on 9Feb11) BEW 1May23 added \fk to the following set
-
-    // whm 24Jan2024 Note: The m_inlineBindingMarkers set below lacks 5 markers that the m_charFormatMkrs set has: \\png \\addpn \\qt \\sls and \\sup
-    // TODO: Why the difference? The comment above m_charFormatMkrs below seems to indicate that they are the same set just named differently.
-    m_inlineBindingMarkers = _T("\\add \\bk \\tl \\dc \\k \\lit \\nd \\ord \\pn \\sig \\em \\bd \\it \\fk \\bdit \\no \\sc \\pb \\ndx \\pro \\w \\wg \\wh \\qs \\+add \\+bk  \\+dc \\+k \\+lit \\+nd \\+ord \\+pn \\+sig \\+em \\+bd \\+it \\+bdit \\+no \\+sc \\+pb \\+ndx \\+pro \\+w \\+wg \\+wh \\+qs \\cat ");
-    // BEW 31May23, before this date, checking for the matching end marker was done as a hack, better to have the above set as its own set of ending ones
-    m_inlineBindingEndMarkers = _T("\\add* \\bk* \\dc* \\k* \\lit* \\nd* \\ord* \\pn* \\sig* \\em* \\bd* \\it* \\fk* \\bdit* \\no* \\sc* \\pb* \\ndx* \\pro* \\w* \\wg* \\wh* \\qs* \\+add* \\+bk* \\+dc* \\+k* \\+lit* \\+nd* \\+ord* \\+pn* \\+sig* \\+em* \\+bd* \\+it* \\+bdit* \\+no* \\+sc* \\+pb* \\+ndx* \\+pro* \\+w* \\+wg* \\+wh* \\+qs* \\cat* ");
-    
-    //OLDm_charFormatMkrs = _T("\\qac \\qs \\nd \\tl \\dc \\bk \\pn \\k \\no \\bd \\it \\bdit \\em \\sc \\png \\addpn \\sup \\nd \\+nd "); // BEW 1May23 added \fk , on 30May moved it to m_RedBeginMarkers
-    // and the end marker forms
-    //OLDm_charFormatEndMkrs = _T("\\qac* \\qs* \\nd* \\tl* \\dc* \\bk* \\pn* \\k* \\no* \\bd* \\it* \\bdit* \\em* \\sc* \\png* \\addpn* \\sup* \\nd* \\+nd* ");
-
-    // BEW 5Jun23 these two are just renamed m_inlineBindingMarkers and m_inlineBindingEndMarkers, because the charFormat versions lacked several, especially embedded ones
-    m_charFormatMkrs = _T("\\add \\fk \\bk \\dc \\k \\lit \\nd \\tl \\ord \\pn \\png \\addpn \\qt \\sig \\sls \\em \\bd \\it \\bdit \\no \\sc \\sup \\pb \\ndx \\pro \\w \\wg \\wh \\qs \\+add \\+bk \\+dc \\+k \\+lit \\+nd \\+ord \\+pn \\+sig \\+em \\+bd \\+it \\+bdit \\+no \\+sc \\+pb \\+ndx \\+pro \\+w \\+wg \\+wh \\+qs \\cat ");
-    m_charFormatEndMkrs = _T("\\add* \\fk* \\bk* \\dc* \\k* \\lit* \\nd* \\tl* \\ord* \\pn* \\png* \\addpn* \\qt* \\sig* \\sls* \\em* \\bd* \\it* \\bdit* \\no* \\sc* \\sup* \\pb* \\ndx* \\pro* \\w* \\wg* \\wh* \\qs* \\+add* \\+bk* \\+dc* \\+k* \\+lit* \\+nd* \\+ord* \\+pn* \\+sig* \\+em* \\+bd* \\+it* \\+bdit* \\+no* \\+sc* \\+pb* \\+ndx* \\+pro* \\+w* \\+wg* \\+wh* \\+qs* \\cat* ");
-    
-    // whm 22Feb2024 the following >m_charAttributeMkrs sets defined below should include the \xt and \xt* markers.
-    // I've as of this date added the \xt and \xt* markers to the next two sets.
-    // USFM 3 defines two uses for the \xt marker:
-    // 1. The \xt marker is a cross reference character attribute marker which, when embedded within \x ...\x*
-    //    can take an optional \xt* end marker, but never in this embedded form takes a | character and attributes.
-    // 2. The \xt marker is a cross reference linking attribute marker which, when NOT embedded within \x ...\x*
-    //    requires an end marker \xt*, and ALWAYS must have a bar | character separating its attributes.
-    // within its associated text to separate its linking attributes.
-    m_charAttributeMkrs = _T("\\fig \\jmp \\+jmp \\w \\xt \\rb \\qt-s \\qt-e "); // _T("\\fig \\jmp \\+jmp \\w \\rb \\qt-s \\qt-e "); 
-    m_charAttributeEndMkrs = _T("\\fig* \\jmp* \\+jmp* \\w* \\xt* \\rb* \\qt-s\\* \\qt-e\\* \\* "); // _T("\\fig* \\jmp* \\+jmp* \\w* \\rb* \\qt-s\\* \\qt-e\\* \\* ");
-
-    m_usfmIndicatorMarkers = _T("\\s2 \\s3 \\mt2 \\mt3 \\fr \\fq \\ft \\xo \\xt \\imt \\iot ");
-    // whm 20Dec10 added \\rr \\qh \\dvrf markers to the m_pngIndicatorMarkers below based on their usage in the
-    // Nyindrou New Testament (which had 300 \rr markers, 139 \qh markers and 76 of the \dvrf markers).
-    m_pngIndicatorMarkers = _T("\\st \\sx \\xr \\rr \\qh \\pp \\@ \\div \\dvrf \\tis \\cap \\di \\F \\fe \\pt \\ps \\sz \\bn \\tir ");
-
-    // whm 23Feb2024 renamed the following from m_bIsEmbeddedJmpMkr to m_bIsEmbeddedFigOrJmpMkr
-    m_bIsEmbeddedFigOrJmpMkr = FALSE; // BEW 13Mar20 added - to differentiate \+jmp from \jmp and \+fig from \fig behaviours; initialise
-
-	// BEW 10Apr20 Fast access strings to be used only for "prohibitive" matching, so as
-	// to determine spans which wrap the active location - where such spans prohibit
-	// placeholder insertion buttons - by disabling them
-	m_prohibitiveBeginMarkers = _T("\\f \\ef \\x \\ex "); // footnotes, extended footnotes, xrefs, extended xrefs
-	m_prohibitiveEndMarkers = _T("\\f* \\ef* \\x* \\ex* "); // footnotes, extended footnotes, xrefs, extended xrefs
-
-    // whm 20Feb2024 the following m_markersCanBeSweptUpByFilteredMarker set are markers that can be swept up by
-    // a following marker-to-be-filtered. There are many other markers that can be empty markers, but they should
-    // have their own source phrase if they are "empty" or "contentless" markers.
-    m_markersCanBeSweptUpByFilteredMarker = _T("\\c \\p \\m \\mi \\nb \\b \\ib \\ie \\po ");
-
-
-	// BEW 22Apr20 (large) fast access strings for markers and endMarkers which have a
-	// bearing on the new TextType propagation system; I define a Blue set (verses and quotes)
-	// a Red beginMkr set (change type to Red [special] colour), a Red endMkr set (indicates
-	// text type change is pending), maybe Ignore set (this comprises mkrs and endmarkers from
-	// the span embedded sets, binding set (and add binding endMkrs), and most from non-binding.
-	// Hmmm. An Ignore set (very large) is not needed - as anything not in the Red sets, or the
-	// single Blue set, does NOT change the text type.
-	m_RedBeginMarkers = _T("\\f \\ef \\x \\ex \\id \\s \\s1 \\s2 \\s3 \\s4 \\r \\d \\rq \\sd1 \\sd2 \\sd3 \\sp \\esb \\cat \\usfm \\ide \\sts \\rem \\h \\toc \\toc1 \\toc2 \\toc3 \\toc4 \\toca \\toca1 \\toca2 \\toca3 \\toca4 \\imt \\imt1 \\imt2 \\imt3 \\imt4 \\is \\is1 \\is2 \\is3 \\ip \\ipi \\im \\imi \\ipq \\imq \\ipr \\iq \\iq1 \\iq3 \\iq3 \\ili1 \\ili2 \\ili3 \\iot \\io1 \\io2 \\io3 \\ior \\iqt \\iex \\imte1 \\imte2 \\imte3 \\ie \\mt \\mt1 \\mt2 \\mt3 \\mt4 \\mte1 \\mte2 \\mte3 \\ms \\ms1 \\ms2 \\ms3 \\mr \\sr \\fe \\fr \\fv \\ft \\fdc \\fm \\fk \\fq \\fqa \\fl \\fw \\fp \\xo \\xk \\xq \\xt \\xta \\xop \\xot \\xnt \\xdc \\xr ");
-
-    // whm 9Jan2024 added \\fe* to the m_RedEndMarkers. Without it the Doc's ParsePostWordPunctsAndEndMkrs()
-    // function fails to recognize \fe* as an end marker which ends up causing the failure of \fe* to be
-    // added to the pSrcPhrase->m_endMarkers member, and ultimately to the dropping out of a following
-    // verse number (\v 12 in the Hezekiah text parse).
-    // whm 29Feb2024 corrected omission by adding \\xo* end marker to following m_RedEndMarkers string
-	m_RedEndMarkers = _T("\\f* \\fe* \\ef* \\x* \\ex* \\ior* \\iqt* \\rq* \\esbe \\cat* \\fv* \\fr* \\ft* \\fdc* \\fm* \\fk* \\fq* \\fqa* \\ fl* \\fw* \\fp* \\xo* \\xop* \\xot* \\xnt* \\xdc* \\xr* ");
-    
-	m_BlueBeginMarkers = _T("\\c \\v \\p \\m \\ca \\va \\vp \\sls \\tl \\cl \\cp \\cd \\q \\q1 \\q2 \\q3 \\q4 \\qr \\qc \\qs \\qa \\qac \\qm \\qm1 \\qm2 \\qm3 \\qm4 \\qd \\lf \\lim1 \\lim2 \\lim3 \\litl \\lik \\liv \\liv1 \\liv2 \\liv3 \\tr \\th1 \\th2 \\th3 \\th4 \\thr1 \\thr2 \\thr3 \\thr4 \\tc1 \\tc2 \\tc3 \\tc4 \\tcr1 \\tcr2 \\tcr3 \\tcr4 \\b ");
-
-	m_BlueEndMarkers = _T("\\ca* \\va* \\sls* \\tl* \\vp* \\qs* \\qac* \\litl* \\lik* \\liv* \\liv1* \\liv2* \\liv3* ");
-
-    // BEW 29May23 some of these next markers are rare, but would be stored in m_markers if present in the input source text
-	m_EmbeddedIgnoreMarkers = _T("\\fe \\fr \\fq \\fqa \\fk \\fl \\fw \\fp \\fv \\ft \\fdc \\fm \\xo \\xk \\xq \\xt \\xta \\xop \\xot \\xnt \\xdc "); // never called
-    // BEW 29May23 some of these endmarkers may never occur - such as \fw*, etc - but are included just in case
-    // Propagation code will use this set to determine that any of these do not change the textType nor the text colour
-	m_EmbeddedIgnoreEndMarkers = _T("\\fv* \\ft* \\fr* \\fqa* \\fq* \\fdc* \\fm* \\fk* \\fl* \\fp*  \\xo* \\xop* \\xt* \\xta* \\xk* \\xot* \\xq* \\xnt* \\xdc* \\fw* ");  
-
-	m_bTextTypeChangePending = FALSE; // initialise
-
-    // whm 17Feb2024 added the following marker usfm marker set for processing old bar codes
-    m_usfmFormatBeginMkrSet = _T("\\bd \\it \\em \\sc ");
-    m_usfmFormatEndMkrSet = _T("\\bd* \\it* \\em* \\sc* ");
-
-	// BEW 22Apr20, following fast access strings are for setting TextType values
-	m_verseTypeMkrs = _T("\\v \\m \\va \\vp \\ca \\cl \\cp \\cd \\lh \\li1 \\li2 \\li3 \\lf \\lim1 \\lim2 \\lim3 \\litl \\lik \\liv \\liv1 \\liv2 \\liv3 \\tr \\th1 \\th2 \\th3 \\th4 \\thr1 \\thr2 \\thr3 \\thr4 \\tc1 \\tc2 \\tc3 \\tc4 \\tcr1 \\tcr2 \\tcr3 \\tcr4 ");
-	m_verseTypeEndMkrs = _T("\\wj* \\tl* \\litl* \\lik* \\liv* \\liv1* \\liv2* \\liv3* ");
-    m_listTypeMkrs = _T("\\lh \\li1 \\li2 \\li3 \\lf \\lim1 \\lim2 \\lim3 \\litl \\lik \\liv \\liv1 \\liv2 \\liv3 ");  // BEW 14Jun23 added, only need beginMkrs
-	m_poetryTypeMkrs = _T("\\q \\qt \\q1 \\q2 \\q3 \\q4 \\qr \\qc \\qs \\qa \\qac \\qm \\qm1 \\qm2 \\qm3 \\qm4 \\qd ");
-	m_poetryTypeEndMkrs = _T("\\qs* \\qac* ");
-	m_sectionHeadMkrs = _T("\\s \\s1 \\s2 \\s3 \\s4 ");
-	m_mainTitleMkrs = _T("\\imt \\imt1 ");
-	m_secondaryTitleMkrs = _T("\\imt2 \\imt3 \\imt4 ");
-	m_footnoteMkrs = _T("\\f \\ef "); // that's all we need - the internal content markers do not change the TextType
-	m_xrefMkrs = _T("\\x \\ex "); // that's all we need - the internal content markers do not change the TextType
-	m_headerMkrs = _T("\\h \\r ");
-	m_identificationMkrs = _T("\\id \\usfm \\ide \\sts \\rem \\toc \\toc1 \\toc2 \\toc3 \\toc4 \\toca \\toca1 \\toca2 \\toca3 \\toca4 ");
-    // whm 6Jan2024 in m_paragraphMkrs below I added a number of paragraph type markers that should be 
-    // included here:
-    // These added ones include: \\pi \\ph \\phi \\d and \\ps (i.e., this used in Hezekiah test text in USFM docs)
-    m_paragraphMkrs = _T("\\p \\m \\po \\pr \\cls \\pmo \\pm \\pmc \\pmr \\pi \\pi1 \\pi2 \\pi3 \\pi4 \\mi \\nb \\pc \\ph \\ph1 \\ph2 \\ph3 \\ph4 \\phi \\b \\d \\ps ");
-
-    // the following characters must never be in a SFM or USFM marker (we'll have the XML
-    // metacharacters, and curly quotes for now - we can add more later if we need to)
-    // BEW 24Oct14, I added to the list the following: [](){}$?%  -- remember, as of
-    // USFM 2.4, + is permitted in certain markers to indicate nesting, so no longer is
-    // + forbidden
-    m_forbiddenInMarkers = _T("<>'\"&[](){}$?%"); // possibles for later:  _T(",.#@!^=|/:;")
-                                                  // and append the single and double curly quotes
-    wxChar aChar;
-#ifdef _UNICODE
-    aChar = L'\x201C'; // unicode Left Double Quotation Mark
-    m_forbiddenInMarkers += aChar;
-    aChar = L'\x2018'; // unicode Left Single Quotation Mark
-    m_forbiddenInMarkers += aChar;
-    aChar = L'\x201D'; // unicode Right Double Quotation Mark
-    m_forbiddenInMarkers += aChar;
-    aChar = L'\x2019'; // unicode Right Single Quotation Mark
-    m_forbiddenInMarkers += aChar;
-#else // ANSI version
-    aChar = (unsigned char)147; // Left Double Quotation Mark
-    m_forbiddenInMarkers += aChar;
-    aChar = (unsigned char)145; // Left Single Quotation Mark
-    m_forbiddenInMarkers += aChar;
-    aChar = (unsigned char)148; // Right Double Quotation Mark
-    m_forbiddenInMarkers += aChar;
-    aChar = (unsigned char)146; // Right Single Quotation Mark
-    m_forbiddenInMarkers += aChar;
-#endif
+    InitializeParserMarkers();
 
     //wxString s = _T("*f\\ *x\\");
     //const wxChar* pBuf = s.GetData();
@@ -31536,7 +31391,7 @@ bool CAdapt_ItApp::OnInit() // MFC calls this InitInstance()
 	// slop. Because its value will change with changes in the size of the target
 	// font, the same calculation is also done when Preferences... dialog is dismissed
 	// in view's OnEditPreferences() handler
-	aChar = _T('w');
+	wxChar aChar = _T('w');
 	wxString wStr = aChar;
 	wxSize charSize;
 	aDC.GetTextExtent(wStr, &charSize.x, &charSize.y);
@@ -34238,6 +34093,158 @@ void CAdapt_ItApp::InitializeFonts()
     NavFInfo.fQuality = 2;
 
 }// end of InitializeFonts()
+
+// Initialize the marker strings shared by desktop and console imports.
+void CAdapt_ItApp::InitializeParserMarkers()
+{
+    // BEW 24Oct14, Some of the following potentially may be nested, so instead of guessing
+    // which might qualify as such, just add all of them with + inserted within each, to
+    // each set
+    // BEW 11Oct10, we need this fast-access string for improving punctuation support when
+    // inline markers are in the immediate context (since endmarkers for inline markers
+    // should be handled within ParseWord(), we'll have two strings
+    //
+    // whm 23Feb2024 comment: I don't see any explicit evidence in the USFM3 docs that \\+fig or \\+fig*
+    // exist they could exist according to the definition of "nested markup" at:
+    // https://ubsicap.github.io/usfm/characters/nesting.html#indicating-that-a-character-marker-is-nested
+    // The only explicit examples I can find are for the inline binding marker \+nd ...\+nd* where
+    // the \+nd* end marker is optional - closed by the parent end marker, a documented example for
+    // \+jmp ... \+jmp embedded within an extended footnote \ef ... \+jmp ...\+jmp* ... \ef*.
+    //
+    // If the following two inline nonbinding marker set include \fig ...\fig* and \+fig ...\+fig*, I think
+    // they should also include the \jmp ...\jmp* and \+jmp ...\+jmp* ones too, so I'm adding them as of 23Feb2024.
+    // whm 22Mar2024 testing indicates that the stand-alone \xt ...\xt* "linking" marker needs to be added to the
+    // inlineNonbinding fast access strings below, so as of this date I added \xt to m_inlineNonbindingMarkers and
+    // \xt* to the m_inlineNonbindingEndMarkers set below:
+    m_inlineNonbindingEndMarkers = _T("\\wj* \\sls* \\tl* \\+wj* \\+qt* \\+sls* \\+tl* \\fig* \\+fig* \\jmp* \\+jmp* \\xt* "); // whm 23Feb2024 added \\jmp* and \\+jmp*
+    m_inlineNonbindingMarkers = _T("\\wj \\sls \\tl \\+wj \\+qt \\+sls \\+tl \\fig \\+fig \\jmp \\+jmp \\xt "); // whm 23Feb2024 added \\jmp and \\+jmp
+    // the next set each have an endmarkers, we'll not bother to have a separate string
+    // for the endmarkers, but just use this one string for both (BEW added \\qs on 9Feb11) BEW 1May23 added \fk to the following set
+
+    // whm 24Jan2024 Note: The m_inlineBindingMarkers set below lacks 5 markers that the m_charFormatMkrs set has: \\png \\addpn \\qt \\sls and \\sup
+    // TODO: Why the difference? The comment above m_charFormatMkrs below seems to indicate that they are the same set just named differently.
+    m_inlineBindingMarkers = _T("\\add \\bk \\tl \\dc \\k \\lit \\nd \\ord \\pn \\sig \\em \\bd \\it \\fk \\bdit \\no \\sc \\pb \\ndx \\pro \\w \\wg \\wh \\qs \\+add \\+bk  \\+dc \\+k \\+lit \\+nd \\+ord \\+pn \\+sig \\+em \\+bd \\+it \\+bdit \\+no \\+sc \\+pb \\+ndx \\+pro \\+w \\+wg \\+wh \\+qs \\cat ");
+    // BEW 31May23, before this date, checking for the matching end marker was done as a hack, better to have the above set as its own set of ending ones
+    m_inlineBindingEndMarkers = _T("\\add* \\bk* \\dc* \\k* \\lit* \\nd* \\ord* \\pn* \\sig* \\em* \\bd* \\it* \\fk* \\bdit* \\no* \\sc* \\pb* \\ndx* \\pro* \\w* \\wg* \\wh* \\qs* \\+add* \\+bk* \\+dc* \\+k* \\+lit* \\+nd* \\+ord* \\+pn* \\+sig* \\+em* \\+bd* \\+it* \\+bdit* \\+no* \\+sc* \\+pb* \\+ndx* \\+pro* \\+w* \\+wg* \\+wh* \\+qs* \\cat* ");
+
+    //OLDm_charFormatMkrs = _T("\\qac \\qs \\nd \\tl \\dc \\bk \\pn \\k \\no \\bd \\it \\bdit \\em \\sc \\png \\addpn \\sup \\nd \\+nd "); // BEW 1May23 added \fk , on 30May moved it to m_RedBeginMarkers
+    // and the end marker forms
+    //OLDm_charFormatEndMkrs = _T("\\qac* \\qs* \\nd* \\tl* \\dc* \\bk* \\pn* \\k* \\no* \\bd* \\it* \\bdit* \\em* \\sc* \\png* \\addpn* \\sup* \\nd* \\+nd* ");
+
+    // BEW 5Jun23 these two are just renamed m_inlineBindingMarkers and m_inlineBindingEndMarkers, because the charFormat versions lacked several, especially embedded ones
+    m_charFormatMkrs = _T("\\add \\fk \\bk \\dc \\k \\lit \\nd \\tl \\ord \\pn \\png \\addpn \\qt \\sig \\sls \\em \\bd \\it \\bdit \\no \\sc \\sup \\pb \\ndx \\pro \\w \\wg \\wh \\qs \\+add \\+bk \\+dc \\+k \\+lit \\+nd \\+ord \\+pn \\+sig \\+em \\+bd \\+it \\+bdit \\+no \\+sc \\+pb \\+ndx \\+pro \\+w \\+wg \\+wh \\+qs \\cat ");
+    m_charFormatEndMkrs = _T("\\add* \\fk* \\bk* \\dc* \\k* \\lit* \\nd* \\tl* \\ord* \\pn* \\png* \\addpn* \\qt* \\sig* \\sls* \\em* \\bd* \\it* \\bdit* \\no* \\sc* \\sup* \\pb* \\ndx* \\pro* \\w* \\wg* \\wh* \\qs* \\+add* \\+bk* \\+dc* \\+k* \\+lit* \\+nd* \\+ord* \\+pn* \\+sig* \\+em* \\+bd* \\+it* \\+bdit* \\+no* \\+sc* \\+pb* \\+ndx* \\+pro* \\+w* \\+wg* \\+wh* \\+qs* \\cat* ");
+
+    // whm 22Feb2024 the following >m_charAttributeMkrs sets defined below should include the \xt and \xt* markers.
+    // I've as of this date added the \xt and \xt* markers to the next two sets.
+    // USFM 3 defines two uses for the \xt marker:
+    // 1. The \xt marker is a cross reference character attribute marker which, when embedded within \x ...\x*
+    //    can take an optional \xt* end marker, but never in this embedded form takes a | character and attributes.
+    // 2. The \xt marker is a cross reference linking attribute marker which, when NOT embedded within \x ...\x*
+    //    requires an end marker \xt*, and ALWAYS must have a bar | character separating its attributes.
+    // within its associated text to separate its linking attributes.
+    m_charAttributeMkrs = _T("\\fig \\jmp \\+jmp \\w \\xt \\rb \\qt-s \\qt-e "); // _T("\\fig \\jmp \\+jmp \\w \\rb \\qt-s \\qt-e ");
+    m_charAttributeEndMkrs = _T("\\fig* \\jmp* \\+jmp* \\w* \\xt* \\rb* \\qt-s\\* \\qt-e\\* \\* "); // _T("\\fig* \\jmp* \\+jmp* \\w* \\rb* \\qt-s\\* \\qt-e\\* \\* ");
+
+    m_usfmIndicatorMarkers = _T("\\s2 \\s3 \\mt2 \\mt3 \\fr \\fq \\ft \\xo \\xt \\imt \\iot ");
+    // whm 20Dec10 added \\rr \\qh \\dvrf markers to the m_pngIndicatorMarkers below based on their usage in the
+    // Nyindrou New Testament (which had 300 \rr markers, 139 \qh markers and 76 of the \dvrf markers).
+    m_pngIndicatorMarkers = _T("\\st \\sx \\xr \\rr \\qh \\pp \\@ \\div \\dvrf \\tis \\cap \\di \\F \\fe \\pt \\ps \\sz \\bn \\tir ");
+
+    // whm 23Feb2024 renamed the following from m_bIsEmbeddedJmpMkr to m_bIsEmbeddedFigOrJmpMkr
+    m_bIsEmbeddedFigOrJmpMkr = FALSE; // BEW 13Mar20 added - to differentiate \+jmp from \jmp and \+fig from \fig behaviours; initialise
+
+	// BEW 10Apr20 Fast access strings to be used only for "prohibitive" matching, so as
+	// to determine spans which wrap the active location - where such spans prohibit
+	// placeholder insertion buttons - by disabling them
+	m_prohibitiveBeginMarkers = _T("\\f \\ef \\x \\ex "); // footnotes, extended footnotes, xrefs, extended xrefs
+	m_prohibitiveEndMarkers = _T("\\f* \\ef* \\x* \\ex* "); // footnotes, extended footnotes, xrefs, extended xrefs
+
+    // whm 20Feb2024 the following m_markersCanBeSweptUpByFilteredMarker set are markers that can be swept up by
+    // a following marker-to-be-filtered. There are many other markers that can be empty markers, but they should
+    // have their own source phrase if they are "empty" or "contentless" markers.
+    m_markersCanBeSweptUpByFilteredMarker = _T("\\c \\p \\m \\mi \\nb \\b \\ib \\ie \\po ");
+
+
+	// BEW 22Apr20 (large) fast access strings for markers and endMarkers which have a
+	// bearing on the new TextType propagation system; I define a Blue set (verses and quotes)
+	// a Red beginMkr set (change type to Red [special] colour), a Red endMkr set (indicates
+	// text type change is pending), maybe Ignore set (this comprises mkrs and endmarkers from
+	// the span embedded sets, binding set (and add binding endMkrs), and most from non-binding.
+	// Hmmm. An Ignore set (very large) is not needed - as anything not in the Red sets, or the
+	// single Blue set, does NOT change the text type.
+	m_RedBeginMarkers = _T("\\f \\ef \\x \\ex \\id \\s \\s1 \\s2 \\s3 \\s4 \\r \\d \\rq \\sd1 \\sd2 \\sd3 \\sp \\esb \\cat \\usfm \\ide \\sts \\rem \\h \\toc \\toc1 \\toc2 \\toc3 \\toc4 \\toca \\toca1 \\toca2 \\toca3 \\toca4 \\imt \\imt1 \\imt2 \\imt3 \\imt4 \\is \\is1 \\is2 \\is3 \\ip \\ipi \\im \\imi \\ipq \\imq \\ipr \\iq \\iq1 \\iq3 \\iq3 \\ili1 \\ili2 \\ili3 \\iot \\io1 \\io2 \\io3 \\ior \\iqt \\iex \\imte1 \\imte2 \\imte3 \\ie \\mt \\mt1 \\mt2 \\mt3 \\mt4 \\mte1 \\mte2 \\mte3 \\ms \\ms1 \\ms2 \\ms3 \\mr \\sr \\fe \\fr \\fv \\ft \\fdc \\fm \\fk \\fq \\fqa \\fl \\fw \\fp \\xo \\xk \\xq \\xt \\xta \\xop \\xot \\xnt \\xdc \\xr ");
+
+    // whm 9Jan2024 added \\fe* to the m_RedEndMarkers. Without it the Doc's ParsePostWordPunctsAndEndMkrs()
+    // function fails to recognize \fe* as an end marker which ends up causing the failure of \fe* to be
+    // added to the pSrcPhrase->m_endMarkers member, and ultimately to the dropping out of a following
+    // verse number (\v 12 in the Hezekiah text parse).
+    // whm 29Feb2024 corrected omission by adding \\xo* end marker to following m_RedEndMarkers string
+	m_RedEndMarkers = _T("\\f* \\fe* \\ef* \\x* \\ex* \\ior* \\iqt* \\rq* \\esbe \\cat* \\fv* \\fr* \\ft* \\fdc* \\fm* \\fk* \\fq* \\fqa* \\ fl* \\fw* \\fp* \\xo* \\xop* \\xot* \\xnt* \\xdc* \\xr* ");
+
+	m_BlueBeginMarkers = _T("\\c \\v \\p \\m \\ca \\va \\vp \\sls \\tl \\cl \\cp \\cd \\q \\q1 \\q2 \\q3 \\q4 \\qr \\qc \\qs \\qa \\qac \\qm \\qm1 \\qm2 \\qm3 \\qm4 \\qd \\lf \\lim1 \\lim2 \\lim3 \\litl \\lik \\liv \\liv1 \\liv2 \\liv3 \\tr \\th1 \\th2 \\th3 \\th4 \\thr1 \\thr2 \\thr3 \\thr4 \\tc1 \\tc2 \\tc3 \\tc4 \\tcr1 \\tcr2 \\tcr3 \\tcr4 \\b ");
+
+	m_BlueEndMarkers = _T("\\ca* \\va* \\sls* \\tl* \\vp* \\qs* \\qac* \\litl* \\lik* \\liv* \\liv1* \\liv2* \\liv3* ");
+
+    // BEW 29May23 some of these next markers are rare, but would be stored in m_markers if present in the input source text
+	m_EmbeddedIgnoreMarkers = _T("\\fe \\fr \\fq \\fqa \\fk \\fl \\fw \\fp \\fv \\ft \\fdc \\fm \\xo \\xk \\xq \\xt \\xta \\xop \\xot \\xnt \\xdc "); // never called
+    // BEW 29May23 some of these endmarkers may never occur - such as \fw*, etc - but are included just in case
+    // Propagation code will use this set to determine that any of these do not change the textType nor the text colour
+	m_EmbeddedIgnoreEndMarkers = _T("\\fv* \\ft* \\fr* \\fqa* \\fq* \\fdc* \\fm* \\fk* \\fl* \\fp*  \\xo* \\xop* \\xt* \\xta* \\xk* \\xot* \\xq* \\xnt* \\xdc* \\fw* ");
+
+	m_bTextTypeChangePending = FALSE; // initialise
+
+    // whm 17Feb2024 added the following marker usfm marker set for processing old bar codes
+    m_usfmFormatBeginMkrSet = _T("\\bd \\it \\em \\sc ");
+    m_usfmFormatEndMkrSet = _T("\\bd* \\it* \\em* \\sc* ");
+
+	// BEW 22Apr20, following fast access strings are for setting TextType values
+	m_verseTypeMkrs = _T("\\v \\m \\va \\vp \\ca \\cl \\cp \\cd \\lh \\li1 \\li2 \\li3 \\lf \\lim1 \\lim2 \\lim3 \\litl \\lik \\liv \\liv1 \\liv2 \\liv3 \\tr \\th1 \\th2 \\th3 \\th4 \\thr1 \\thr2 \\thr3 \\thr4 \\tc1 \\tc2 \\tc3 \\tc4 \\tcr1 \\tcr2 \\tcr3 \\tcr4 ");
+	m_verseTypeEndMkrs = _T("\\wj* \\tl* \\litl* \\lik* \\liv* \\liv1* \\liv2* \\liv3* ");
+    m_listTypeMkrs = _T("\\lh \\li1 \\li2 \\li3 \\lf \\lim1 \\lim2 \\lim3 \\litl \\lik \\liv \\liv1 \\liv2 \\liv3 ");  // BEW 14Jun23 added, only need beginMkrs
+	m_poetryTypeMkrs = _T("\\q \\qt \\q1 \\q2 \\q3 \\q4 \\qr \\qc \\qs \\qa \\qac \\qm \\qm1 \\qm2 \\qm3 \\qm4 \\qd ");
+	m_poetryTypeEndMkrs = _T("\\qs* \\qac* ");
+	m_sectionHeadMkrs = _T("\\s \\s1 \\s2 \\s3 \\s4 ");
+	m_mainTitleMkrs = _T("\\imt \\imt1 ");
+	m_secondaryTitleMkrs = _T("\\imt2 \\imt3 \\imt4 ");
+	m_footnoteMkrs = _T("\\f \\ef "); // that's all we need - the internal content markers do not change the TextType
+	m_xrefMkrs = _T("\\x \\ex "); // that's all we need - the internal content markers do not change the TextType
+	m_headerMkrs = _T("\\h \\r ");
+	m_identificationMkrs = _T("\\id \\usfm \\ide \\sts \\rem \\toc \\toc1 \\toc2 \\toc3 \\toc4 \\toca \\toca1 \\toca2 \\toca3 \\toca4 ");
+    // whm 6Jan2024 in m_paragraphMkrs below I added a number of paragraph type markers that should be
+    // included here:
+    // These added ones include: \\pi \\ph \\phi \\d and \\ps (i.e., this used in Hezekiah test text in USFM docs)
+    m_paragraphMkrs = _T("\\p \\m \\po \\pr \\cls \\pmo \\pm \\pmc \\pmr \\pi \\pi1 \\pi2 \\pi3 \\pi4 \\mi \\nb \\pc \\ph \\ph1 \\ph2 \\ph3 \\ph4 \\phi \\b \\d \\ps ");
+
+    // the following characters must never be in a SFM or USFM marker (we'll have the XML
+    // metacharacters, and curly quotes for now - we can add more later if we need to)
+    // BEW 24Oct14, I added to the list the following: [](){}$?%  -- remember, as of
+    // USFM 2.4, + is permitted in certain markers to indicate nesting, so no longer is
+    // + forbidden
+    m_forbiddenInMarkers = _T("<>'\"&[](){}$?%"); // possibles for later:  _T(",.#@!^=|/:;")
+                                                  // and append the single and double curly quotes
+    wxChar aChar;
+#ifdef _UNICODE
+    aChar = L'\x201C'; // unicode Left Double Quotation Mark
+    m_forbiddenInMarkers += aChar;
+    aChar = L'\x2018'; // unicode Left Single Quotation Mark
+    m_forbiddenInMarkers += aChar;
+    aChar = L'\x201D'; // unicode Right Double Quotation Mark
+    m_forbiddenInMarkers += aChar;
+    aChar = L'\x2019'; // unicode Right Single Quotation Mark
+    m_forbiddenInMarkers += aChar;
+#else // ANSI version
+    aChar = (unsigned char)147; // Left Double Quotation Mark
+    m_forbiddenInMarkers += aChar;
+    aChar = (unsigned char)145; // Left Single Quotation Mark
+    m_forbiddenInMarkers += aChar;
+    aChar = (unsigned char)148; // Right Double Quotation Mark
+    m_forbiddenInMarkers += aChar;
+    aChar = (unsigned char)146; // Right Single Quotation Mark
+    m_forbiddenInMarkers += aChar;
+#endif
+}
+
 
  //////////////////////////////////////////////////////////////////////////////////////////
  /// \return     nothing
