@@ -4427,53 +4427,13 @@ bool CAdapt_ItDoc::DoAbsolutePathFileSave(wxString absPath)
 				pApp->LogUserAction(_T("Failed f.Open() for writing in doc::DoAbsolutePathFileSave(wxString absPath)"));
 				return FALSE;
 			}
-			// The following code is taken from doc::DoSaveFile(), and many comments removed to
-			// keep it short. If anything is unclear then look there for the details
-			CSourcePhrase* pSrcPhrase;
-			CBString aStr;
-			CBString openBraceSlash = "</"; // to avoid "warning: deprecated conversion from string constant to 'char*'"
-
-			// prologue (Changed BEW 02July07 at Bob Eaton's request)
-			gpApp->GetEncodingStringForXmlFiles(aStr);
-			DoWrite(f, aStr);
-
-			// add the comment with the warning about not opening the XML file in MS WORD
-			// 'coz is corrupts it - presumably because there is no XSLT file defined for it
-			// as well. When the file is then (if saved in WORD) loaded back into Adapt It,
-			// the latter goes into an infinite loop when the file is being parsed in.
-			aStr = MakeMSWORDWarning(); // the warning ends with \r\n so we don't need to add them here
-
-			// doc opening tag
-			aStr += "<";
-			aStr += xml_adaptitdoc;
-			aStr += ">\r\n"; // eol chars OK for cross-platform???
-			DoWrite(f, aStr);
-			// Construct the initial <Settings> tag
-			aStr = ConstructSettingsInfoAsXML(1); // internally sets the docVersion attribute
-			// to whatever is the current value of m_docVersionCurrent
-			DoWrite(f, aStr);
-			// Process the list of CSourcePhrase instances
-			SPList::Node* pos_pSP = gpApp->m_pSourcePhrases->GetFirst();
-			while (pos_pSP != NULL)
-			{
-				pSrcPhrase = (CSourcePhrase*)pos_pSP->GetData();
-				pos_pSP = pos_pSP->GetNext();
-				aStr = pSrcPhrase->MakeXML(1); // 1 = indent the element lines with a single tab
-				DoWrite(f, aStr);
-			}
-			// doc closing tag
-			aStr = xml_adaptitdoc;
-			aStr = openBraceSlash + aStr; //"</" + aStr;
-			aStr += ">\r\n"; // eol chars OK for cross-platform???
-			DoWrite(f, aStr);
-
-			// close the file
-			f.Flush();
-			f.Close();
+			const bool written = WriteDocumentXml(f);
+			const bool flushed = written && f.Flush();
+			const bool closed = f.Close();
 			// Restore original current working directory
 			bOK = fn.SetCwd(saveCurWorkingDir);
 			wxASSERT(bOK);
-			return TRUE;
+			return flushed && closed;
 		}
 	}
 	else
@@ -4484,6 +4444,62 @@ bool CAdapt_ItDoc::DoAbsolutePathFileSave(wxString absPath)
 	// document's folder, or the attempt to do f.Open() for writing failed; so
 	// could not save the file - the old version of it will remain on disk
 	return FALSE;
+}
+
+// Serialize the native document to an open file owned by the caller.
+bool CAdapt_ItDoc::WriteDocumentXml(wxFile& f)
+{
+	const auto write = [&f](CBString& element)
+	{
+		const size_t length = element.GetLength();
+		return f.Write(static_cast<char*>(element), length) == length;
+	};
+	// The following code is taken from doc::DoSaveFile(), and many comments removed to
+	// keep it short. If anything is unclear then look there for the details
+	CSourcePhrase* pSrcPhrase;
+	CBString aStr;
+	CBString openBraceSlash = "</"; // to avoid "warning: deprecated conversion from string constant to 'char*'"
+
+	// prologue (Changed BEW 02July07 at Bob Eaton's request)
+	gpApp->GetEncodingStringForXmlFiles(aStr);
+	if (!write(aStr))
+		return false;
+
+	// add the comment with the warning about not opening the XML file in MS WORD
+	// 'coz is corrupts it - presumably because there is no XSLT file defined for it
+	// as well. When the file is then (if saved in WORD) loaded back into Adapt It,
+	// the latter goes into an infinite loop when the file is being parsed in.
+	aStr = MakeMSWORDWarning(); // the warning ends with \r\n so we don't need to add them here
+
+	// doc opening tag
+	aStr += "<";
+	aStr += xml_adaptitdoc;
+	aStr += ">\r\n"; // eol chars OK for cross-platform???
+	if (!write(aStr))
+		return false;
+	// Construct the initial <Settings> tag
+	aStr = ConstructSettingsInfoAsXML(1); // internally sets the docVersion attribute
+	// to whatever is the current value of m_docVersionCurrent
+	if (!write(aStr))
+		return false;
+	// Process the list of CSourcePhrase instances
+	SPList::Node* pos_pSP = gpApp->m_pSourcePhrases->GetFirst();
+	while (pos_pSP != NULL)
+	{
+		pSrcPhrase = (CSourcePhrase*)pos_pSP->GetData();
+		pos_pSP = pos_pSP->GetNext();
+		aStr = pSrcPhrase->MakeXML(1); // 1 = indent the element lines with a single tab
+		if (!write(aStr))
+			return false;
+	}
+	// doc closing tag
+	aStr = xml_adaptitdoc;
+	aStr = openBraceSlash + aStr; //"</" + aStr;
+	aStr += ">\r\n"; // eol chars OK for cross-platform???
+	if (!write(aStr))
+		return false;
+
+	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

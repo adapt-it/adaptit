@@ -28,6 +28,15 @@ fallback marker table and punctuation defaults rather than loading a desktop
 project or `AI_USFM.xml`. Source output is UTF-8 with a BOM. This is a test
 path, not a headless replacement for desktop project import and export.
 
+To check persistence using the current native Adapt It document format:
+
+  ./adaptit-cli convert --from usfm --to xml input.usfm document.xml
+  ./adaptit-cli convert --from xml --to usfm --text source document.xml output.usfm
+
+XML conversions do not load a project or `.usfmstruct` sidecar. Legacy XML
+versions are not supported. `make check` also compares source exports after
+reopening each fixture's XML alone in a fresh process.
+
 For more information or questions contact:
 
 Bill Martin at:

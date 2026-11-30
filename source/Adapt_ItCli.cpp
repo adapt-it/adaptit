@@ -9,12 +9,14 @@
 #include <wx/docview.h>
 #include <wx/file.h>
 #include <wx/filename.h>
+#include <wx/xml/xml.h>
 
 #include "Adapt_It.h"
 #include "Adapt_ItDoc.h"
 #include "Adapt_ItView.h"
 #include "ExportFunctions.h"
 #include "helpers.h"
+#include "XML.h"
 
 extern CAdapt_ItApp* gpApp;
 
@@ -24,6 +26,8 @@ wxAppConsole* CreateConsoleApp()
 {
     return new wxAppConsole;
 }
+
+enum class Format { Usfm, Xml };
 
 bool LoadUsfm(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path,
               SPList& phrases, wxString& error)
@@ -46,10 +50,36 @@ bool LoadUsfm(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path,
     return false;
 }
 
+bool LoadXml(CAdapt_ItDoc& doc, wxString path, SPList& phrases, wxString& error)
+{
+    // The legacy reader also restores settings and has migration paths. Check
+    // the input before invoking it: the CLI supports only native current XML.
+    wxXmlDocument xml;
+    if (wxFileName::FileExists(path) && xml.Load(path) && xml.IsOk() &&
+        xml.GetRoot()->GetName() == wxT("AdaptItDoc") &&
+        (xml.GetFileEncoding().empty() || xml.GetFileEncoding().CmpNoCase(wxT("UTF-8")) == 0))
+    {
+        const wxXmlNode* settings = xml.GetRoot()->GetChildren();
+        while (settings && settings->GetType() != wxXML_ELEMENT_NODE)
+            settings = settings->GetNext();
+        if (settings && settings->GetName() == wxT("Settings") &&
+            settings->GetAttribute(wxT("docVersion")) == wxString::Format(wxT("%d"), VERSION_NUMBER))
+        {
+            if (ReadDoc_XML(path, &doc, wxEmptyString, 0) && !phrases.IsEmpty())
+                return true;
+            error = wxT("could not read source phrases from the Adapt It XML document");
+            return false;
+        }
+    }
+    error = wxString::Format(wxT("expected a native Adapt It XML document (version %d): %s"),
+                             VERSION_NUMBER, path.c_str());
+    return false;
+}
+
 // One command, one document: keep desktop globals in scope only for loading
 // and the operation that consumes the loaded document.
 template<typename Operation>
-bool WithDocument(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path,
+bool WithDocument(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path, Format from,
                   wxString& error, const Operation& operation)
 {
     app.InitializeParserMarkers();
@@ -80,7 +110,10 @@ bool WithDocument(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path,
     SPList phrases;
     // Marker helpers may inspect phrases already built during this import.
     app.m_pSourcePhrases = &phrases;
-    bool ok = LoadUsfm(app, doc, path, phrases, error);
+    doc.RestoreCurrentDocVersion();
+    doc.m_bUsfmStructEnabled = false; // No project or sidecar.
+    bool ok = from == Format::Usfm ? LoadUsfm(app, doc, path, phrases, error)
+                                  : LoadXml(doc, path, phrases, error);
     if (ok && view.IsUnstructuredData(&phrases))
     {
         error = wxT("input must contain structured USFM");
@@ -89,6 +122,8 @@ bool WithDocument(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path,
     if (ok)
         ok = operation(doc);
 
+    delete app.m_pBuffer;
+    app.m_pBuffer = nullptr;
     app.m_pSourcePhrases = nullptr;
     manager.ActivateView(&view, false);
     view.SetDocument(nullptr);
@@ -101,7 +136,7 @@ bool WithDocument(CAdapt_ItApp& app, CAdapt_ItDoc& doc, const wxString& path,
 }
 
 template<typename Operation>
-bool RunWithDocument(const wxString& path, wxString& error, const Operation& operation)
+bool RunWithDocument(const wxString& path, Format from, wxString& error, const Operation& operation)
 {
     wxApp::SetInitializerFunction(CreateConsoleApp);
     wxInitializer wx;
@@ -119,7 +154,7 @@ bool RunWithDocument(const wxString& path, wxString& error, const Operation& ope
     static CAdapt_ItDoc doc;
     gpApp = &app;
     wxApp::SetInstance(&app);
-    const bool ok = WithDocument(app, doc, path, error, operation);
+    const bool ok = WithDocument(app, doc, path, from, error, operation);
     wxApp::SetInstance(console);
     gpApp = nullptr;
     delete wxLog::SetActiveTarget(nullptr);
@@ -164,13 +199,29 @@ bool ExportSourceUsfm(const wxString& output, wxString& error)
     return false;
 }
 
+bool ExportXml(CAdapt_ItDoc& doc, const wxString& output, wxString& error)
+{
+    // Match the desktop document defaults without calling InitializeFonts().
+    gpApp->m_specialTextColor = wxColour(255, 0, 0);
+    gpApp->m_reTranslnTextColor = wxColour(160, 80, 0);
+    gpApp->m_navTextColor = wxColour(0, 255, 0);
+    if (WriteOutput(output, [&](wxFile& file) { return doc.WriteDocumentXml(file); }))
+        return true;
+    error = wxString::Format(wxT("could not write Adapt It XML: %s"), output.c_str());
+    return false;
+}
+
 void PrintUsage()
 {
     std::cout << "Usage: adaptit-cli --help\n"
-                 "       adaptit-cli convert --from usfm --to usfm --text source INPUT OUTPUT\n";
+                 "       adaptit-cli convert --from usfm --to usfm --text source INPUT OUTPUT\n"
+                 "       adaptit-cli convert --from usfm --to xml INPUT OUTPUT\n"
+                 "       adaptit-cli convert --from xml --to usfm --text source INPUT OUTPUT\n"
+                 "xml is the current native Adapt It document format.\n";
 }
 
-bool ParseConvert(int argc, char** argv, const char*& input, const char*& output)
+bool ParseConvert(int argc, char** argv, const char*& input, const char*& output,
+                  Format& inputFormat, Format& outputFormat)
 {
     std::string from, to, text;
     bool options = true;
@@ -194,7 +245,12 @@ bool ParseConvert(int argc, char** argv, const char*& input, const char*& output
         else
             return false;
     }
-    return from == "usfm" && to == "usfm" && text == "source" && input && output;
+    if (!input || !output)
+        return false;
+    inputFormat = from == "xml" ? Format::Xml : Format::Usfm;
+    outputFormat = to == "xml" ? Format::Xml : Format::Usfm;
+    return (to == "usfm" && (from == "usfm" || from == "xml") && text == "source") ||
+           (from == "usfm" && to == "xml" && text.empty());
 }
 }
 
@@ -211,7 +267,8 @@ extern "C" int __wrap_main(int argc, char** argv)
 
     const char* input = nullptr;
     const char* output = nullptr;
-    if (std::strcmp(argv[1], "convert") != 0 || !ParseConvert(argc, argv, input, output))
+    Format from, to;
+    if (std::strcmp(argv[1], "convert") != 0 || !ParseConvert(argc, argv, input, output, from, to))
     {
         std::cerr << "adaptit-cli: invalid or unsupported arguments; see --help\n";
         return 2;
@@ -226,7 +283,11 @@ extern "C" int __wrap_main(int argc, char** argv)
     }
 
     wxString error;
-    if (RunWithDocument(inputPath, error, [&](CAdapt_ItDoc&) { return ExportSourceUsfm(outputPath, error); }))
+    const auto exportDocument = [&](CAdapt_ItDoc& doc)
+    {
+        return to == Format::Xml ? ExportXml(doc, outputPath, error) : ExportSourceUsfm(outputPath, error);
+    };
+    if (RunWithDocument(inputPath, from, error, exportDocument))
         return 0;
     std::cerr << "adaptit-cli: " << error.utf8_str().data() << '\n';
     return 1;
